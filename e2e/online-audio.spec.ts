@@ -20,7 +20,7 @@ function listen(): void {
     __online: OnlineSession;
     __sportsball9000Audio: AudioSystem;
     __sportsball9000AudioCore: {
-      react(id: string, seed: number): boolean;
+      react(id: string, seed: number, tick: number): boolean;
       voice: GainNode;
     };
     trace: Trace;
@@ -75,8 +75,8 @@ function listen(): void {
     }
   };
   const react = core.react.bind(core);
-  core.react = (id, seed) => {
-    if (!react(id, seed)) return false;
+  core.react = (id, seed, callTick) => {
+    if (!react(id, seed, callTick)) return false;
     const key = tick + ':' + id;
     trace.calls.push(key);
     measure(core.voice, key);

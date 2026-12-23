@@ -74,11 +74,10 @@ export class TakeCycle {
   }
 }
 
-export function announce(ctx: BaseAudioContext, out: AudioNode, kind: Reaction, take: number) {
+export function announce(ctx: BaseAudioContext, out: AudioNode, kind: Reaction, take: number, start: number) {
   const bus = ctx.createGain();
   bus.connect(out);
   const line = stage[kind][take]!;
-  const start = ctx.currentTime;
   for (const [offset, length, from, bend, to, colour] of line) {
     const t = start + offset / 1000;
     const d = length / 1000;

@@ -4,6 +4,10 @@ import { AudioCore, audioCore, GESTURES, installAudioCore, resetAudioCoreForTest
 import { AudioEngine } from './engine';
 import { FakeAudioContext, type FakeParam } from './fake-audio';
 import { AUDIO_SETTINGS_KEY } from './settings';
+import { createAudioSystem } from './index';
+import { PRESETS, TICKS_PER_SECOND } from '../game/config';
+import { createMatch } from '../game/match';
+import { ConfirmedAudio } from '../online/confirmed-audio';
 
 // The audio core's state machine against a fake AudioContext: autoplay allowed or not, suspended until the Nth
 // gesture, a rejected resume, Safari's 'interrupted', silent output, a closed context, mute, and dev hot reloads.
@@ -370,6 +374,51 @@ it('defaults to event-only match music and Theatrical, protecting the opening mo
   expect(ctx.started.slice(-4).map((n) => Math.round(n.at * 1000))).toEqual([1140, 1208, 1285, 1389]);
   core.setMusic('menu', false);
   expect(core.react('block')).toBe(false);
+});
+
+it('accepts halfway on the same confirmed tick despite different audio clocks after kickoff', async () => {
+  startState = 'running';
+  const core = make();
+  const audio = createAudioSystem(window, 'on');
+  await flush();
+  const ctx = contexts[0]!;
+  const react = vi.spyOn(core, 'react');
+  // Five 54-tick goal stoppages put halfway at 2970, during the kickoff motif.
+  const replay = (skew: number) => {
+    audio.reset();
+    const start = ctx.currentTime + 2;
+    const accepted: string[] = [];
+    const notes: number[] = [];
+    const playback = new ConfirmedAudio(view => {
+      const before = ctx.started.length;
+      react.mockClear();
+      audio.update(view);
+      if (react.mock.results[0]?.value) {
+        accepted.push(view.state!.tick + ':' + react.mock.calls[0]![0]);
+        notes.push(ctx.started[before]!.at - start);
+      }
+    });
+    const line = { presentationTick: 2919, knownThrough: () => line.presentationTick, savedState: () => undefined };
+    for (let tick = 2919; tick <= 2983; tick++) {
+      const state = createMatch(PRESETS[0]!, { seed: 3 });
+      state.tick = line.presentationTick = tick;
+      state.ticksRemaining = 2700 + 2970 - tick;
+      if (tick === 2920) state.events = [{ tick, type: 'kickoff', athleteId: null, team: null, x: 480, y: 270 }];
+      ctx.currentTime = start + (tick - 2920) / TICKS_PER_SECOND + (tick >= 2970 ? skew : 0);
+      playback.update({ scene: 'match', state }, line);
+    }
+    return { accepted, notes };
+  };
+  try {
+    // The last client has already played a full second by tick 2979.
+    const clients = [replay(-0.005), replay(0.005), replay(0.025)];
+    expect(clients.map(c => c.accepted)).toEqual([['2980:halfway'], ['2980:halfway'], ['2980:halfway']]);
+    expect(clients[0]!.notes[0]).toBeCloseTo(1.035, 5);
+    expect(clients[1]!.notes[0]).toBeCloseTo(1.040, 5);
+    expect(clients[2]!.notes[0]).toBeCloseTo(1.060, 5);
+  } finally {
+    audio.destroy();
+  }
 });
 
 it.each([['halfway', 0.035], ['counter', 0.045], ['tackle', 0.15]] as const)(

@@ -15,6 +15,7 @@
 // - Every transition is one console.info line ("[audio] …"); diag() feeds the ?audio=debug panel and the DEV menu.
 
 import { announce, TakeCycle } from './announcer';
+import { TICKS_PER_SECOND } from '../game/config';
 import type { Reaction } from './reactions';
 import type { Motif } from './director';
 import { MusicPlayer, type MusicStyle, type Track } from './music';
@@ -102,6 +103,7 @@ export class AudioCore {
   private halfwayOpenerEnd = 0;
   private interrupted?: { gain: AudioParam; fadeAt: number };
   private voiceAfter = 0;
+  private voiceAfterTick?: number;
   private readonly takes = new TakeCycle();
   private previewLoop = false;
   private style: MusicStyle = 'default';
@@ -239,8 +241,9 @@ export class AudioCore {
     this.applyMusic();
   }
 
-  motif(id: Motif | null): void {
+  motif(id: Motif | null, confirmedTick?: number): void {
     this.stopReaction();
+    this.voiceAfterTick = id && confirmedTick !== undefined ? confirmedTick + TICKS_PER_SECOND : undefined;
     this.voiceAfter = id && this.ctx ? this.ctx.currentTime + 1 : 0;
     this.player?.motif(id);
   }
@@ -274,11 +277,17 @@ export class AudioCore {
     this.voice = null;
   }
 
-  react(kind: Reaction, seed = 0): boolean {
+  react(kind: Reaction, seed = 0, tick?: number): boolean {
     const ctx = this.ctx;
-    if (!this.announcing || !ctx || ctx.state !== 'running' || !this.sfx || this.wantTrack !== 'match' || ctx.currentTime < this.voiceAfter) return false;
+    if (!this.announcing || !ctx || ctx.state !== 'running' || !this.sfx || this.wantTrack !== 'match') return false;
+    // Online, both peers must accept the same settled tick. A batched confirmation
+    // may arrive early on the audio clock, so still reserve the full motif below.
+    if (this.voiceAfterTick !== undefined && tick !== undefined) {
+      if (tick < this.voiceAfterTick) return false;
+    } else if (ctx.currentTime < this.voiceAfter) return false;
     this.stopReaction(kind === 'miss' || kind === 'block' ? 'shot' : undefined);
-    const { bus, openerEnd } = announce(ctx, this.sfx, kind, this.takes.next(kind, seed));
+    const start = Math.max(ctx.currentTime, this.voiceAfter);
+    const { bus, openerEnd } = announce(ctx, this.sfx, kind, this.takes.next(kind, seed), start);
     this.voice = bus;
     this.halfwayOpenerEnd = kind === 'halfway' ? openerEnd : 0;
     return true;

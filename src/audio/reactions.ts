@@ -16,7 +16,7 @@ const HALFWAY = MATCH_TICKS / 2;
 // Allow round-off from reconstructing an exact boundary hit after several ticks.
 const EPSILON = 1e-9;
 
-type Output = { react(kind: Reaction, seed: number): boolean; stopReaction(reason?: 'shot'): void };
+type Output = { react(kind: Reaction, seed: number, tick: number): boolean; stopReaction(reason?: 'shot'): void };
 
 export class ShotReader {
   private flight?: Flight;
@@ -159,7 +159,7 @@ export class ShotReader {
     const primary = kind === 'miss' || kind === 'block';
     if ((primary && s.tick < this.next) || left <= CALL_TICKS || (left > COUNTDOWN && left <= COUNTDOWN + CALL_TICKS)) return;
     // Cooldown runs impact to impact, and a suppressed call never spends it.
-    if (this.output && !this.output.react(kind, s.seed)) return;
+    if (this.output && !this.output.react(kind, s.seed, s.tick)) return;
     this.voiceUntil = s.tick + TICKS_PER_SECOND;
     if (primary) this.next = s.tick + 6 * TICKS_PER_SECOND;
     // A heavy check can launch a fast break. Let that call through once the
