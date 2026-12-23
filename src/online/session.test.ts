@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AudioDirector } from '../audio/director';
 import { PRESETS } from '../game/config';
 import type { Intent, Team } from '../game/types';
 import { createLink, VirtualNet, type Link } from '../net/loopback';
@@ -6,6 +7,7 @@ import { MatchSim } from '../net/match-sim';
 import { TICK_MS, type MatchParams } from '../net/protocol';
 import { RelayCore } from '../net/relay-core';
 import { OnlineSession } from './session';
+import { onlineAudioView } from './confirmed-audio';
 import type { OnlineView } from './types';
 import { ROOM_CODE_ERRORS } from '../net/room-code';
 import { DEFAULT_DIFFICULTY } from '../game/config';
@@ -176,6 +178,42 @@ describe('menu and join screens', () => {
 });
 
 describe('host + guest', () => {
+  it('restores ready and countdown audio when reconnecting creates a new room', () => {
+    const w = world();
+    const { h, g } = pair(w);
+    const both = [h.s, g.s];
+    w.drive(both, 600);
+    for (const s of both) s.actions.ready(true);
+    w.drive(both, 3500);
+    expect(onlineAudioView(h.s).scene).toBe('match');
+    // A second drop inside the retry interval leaves the old simulation in place.
+    h.links.at(-1)!.drop();
+    w.drive(both, 300);
+    expect(onlineAudioView(h.s).scene).toBe('match');
+    // The real room closes when the last socket leaves. The host rejoins first.
+    h.links.at(-1)!.drop();
+    g.links.at(-1)!.drop();
+    w.relays.clear();
+    w.drive([h.s], 4);
+    expect(h.s.sim).not.toBeNull();
+    expect(onlineAudioView(h.s).scene).toBe('reconnecting');
+    w.drive([h.s], 2000);
+    expect(onlineAudioView(h.s).scene).toBe('lobby');
+    const sounds: string[] = [];
+    const director = new AudioDirector({ cue: id => sounds.push(id), music() {}, crowd() {} });
+    director.update(onlineAudioView(h.s));
+    w.drive(both, 300);
+    for (const s of both) s.actions.ready(true);
+    for (const countdown of [3, 2, 1]) {
+      w.drive(both, countdown === 3 ? 300 : 1000);
+      const view = onlineAudioView(h.s);
+      expect(view).toMatchObject({ scene: 'lobby', peerReady: true, countdown });
+      director.update(view);
+      director.update(view);
+    }
+    expect(sounds).toEqual(['countBeep', 'ready', 'countBeep', 'countGo']);
+  });
+
   it('invite link, lobby, ready-up, 3 s countdown, match HUD with RTT, mirrored away input', () => {
     const w = world();
     const { h, g, room } = pair(w);

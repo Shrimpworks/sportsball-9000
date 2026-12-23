@@ -58,7 +58,7 @@ export interface AudioOut {
   crowd(level: number): void;
 }
 
-export type AudioScene = 'menu' | 'lobby' | 'match' | 'paused' | 'result';
+export type AudioScene = 'menu' | 'lobby' | 'match' | 'paused' | 'reconnecting' | 'result';
 
 export type AudioView = {
   scene: AudioScene;
@@ -134,7 +134,8 @@ export class AudioDirector {
       if (view.discontinuity) {
         const m = this.match!;
         m.bigTick = m.smallTick = state.tick;
-        m.kickoffDone = true;
+        // At tick zero the opening whistle and music are still ahead of us.
+        if (state.tick > 0) m.kickoffDone = true;
         m.countdownDone = state.ticksRemaining <= FINAL_SECONDS * TICKS_PER_SECOND;
         m.lastSecond = null;
         m.ball = null;

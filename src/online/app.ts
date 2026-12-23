@@ -2,14 +2,13 @@
 // container inside the app host, drives the match from a Web Worker timer (not requestAnimationFrame, so
 // a background tab keeps ticking and heartbeating) and renders from rAF. Returns a teardown function.
 
-import { ConfirmedAudio } from './confirmed-audio';
+import { ConfirmedAudio, onlineAudioView } from './confirmed-audio';
 import { mountInput } from '../input';
 import { MatchSim, matchSimVersion } from '../net/match-sim';
 import { TICK_MS } from '../net/protocol';
 import { WebSocketTransport } from '../net/ws-transport';
-import type { RenderFrame, ScreenActions, Team } from '../game/types';
+import type { RenderFrame, ScreenActions } from '../game/types';
 import type { AudioView } from '../audio/director';
-import { lobbyModel } from '../ui/lobby';
 import { mountCourt } from '../ui/court';
 import { mountScreens } from '../ui/screens';
 import { relayUrl } from './relay-config';
@@ -91,24 +90,6 @@ export function mountOnlineApp(host: HTMLElement, opts: OnlineAppOptions): () =>
   win.addEventListener('pointerdown', takeFocus);
 
   const audio = new ConfirmedAudio((view) => opts.audio?.update(view));
-  const audioView = (): AudioView => {
-    const v = session.view();
-    const sim = session.sim;
-    const side = session.localSide;
-    const confirmedTick = session.client?.rb?.authoritative ?? 0;
-    if (sim && (v.kind === 'match' || (v.kind === 'problem' && v.problem.kind === 'peer-gone'))) {
-      return { scene: 'match', state: sim.state, localSide: side, confirmedTick };
-    }
-    if (sim && v.kind === 'result') {
-      return { scene: 'result', state: sim.state, localSide: side, confirmedTick, peerReady: v.result.rematch === 'opponent-ready' };
-    }
-    if (v.kind === 'lobby') {
-      const peer: Team | null = side === 'home' ? 'away' : side === 'away' ? 'home' : null;
-      const seat = peer ? v.input.lobby?.seats[peer] : undefined;
-      return { scene: 'lobby', countdown: lobbyModel(v.input).countdown, peerReady: !!(seat?.present && seat.ready) };
-    }
-    return { scene: 'menu' };
-  };
   let lastAudioAt = 0;
 
   // Fixed 60 Hz stepping from a worker timer.
@@ -128,7 +109,7 @@ export function mountOnlineApp(host: HTMLElement, opts: OnlineAppOptions): () =>
     if (acc > TICK_MS * 20) acc = 0;
     if (opts.audio && (n > 0 || t - lastAudioAt > 50)) {
       lastAudioAt = t;
-      audio.update(audioView(), session.client?.rb);
+      audio.update(onlineAudioView(session), session.client?.rb);
     }
   };
   const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 8);'], { type: 'text/javascript' })));

@@ -30,7 +30,6 @@ function listen() {
   const audio = new ConfirmedAudio(view => {
     director.update(view);
     if (view.state) ticks.push(view.state.tick);
-    if (view.discontinuity) return reader.reset();
     const call = reader.update(view);
     if (call) sounds.push(call);
   });
@@ -42,6 +41,38 @@ function listen() {
 }
 
 describe('confirmed online playback', () => {
+  it('keeps the opening whistle and music armed when both timelines start at zero', () => {
+    const { audio, push, sounds } = listen();
+    push(history(), 0);
+    audio.update({ scene: 'reconnecting' });
+    const resumed = history();
+    push(resumed, 0);
+    expect(sounds).toEqual([]);
+    push(resumed, 1);
+    push(resumed, 1);
+    expect(sounds).toEqual(['whistleKickoff', 'kickoff']);
+  });
+
+  it.each([true, false])('never replays the opening or the resume tick (reconnecting frame: %s)', reconnecting => {
+    const { audio, push, sounds, ticks } = listen();
+    const first = history();
+    const resumed = history();
+    for (const line of [first, resumed]) {
+      for (const tick of [2, 9, 10]) {
+        line.states[tick]!.events = [{ tick, type: 'check', team: 'away', athleteId: 2, x: 400, y: 200 }];
+      }
+    }
+    push(first, 7);
+    if (reconnecting) audio.update({ scene: 'reconnecting' });
+    // The resumed start can arrive before the relay's input log.
+    push(resumed, 2);
+    push(resumed, 9);
+    push(resumed, 10);
+    push(resumed, 10);
+    expect(ticks).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 9, 10]);
+    expect(sounds).toEqual(['whistleKickoff', 'kickoff', 'check', 'check']);
+  });
+
   it('retains a shot across prediction gaps and reads the intermediate wall hit exactly once', () => {
     const line = history();
     const { push, sounds, ticks } = listen();
