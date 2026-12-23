@@ -216,6 +216,45 @@ describe('audio core (main chunk)', () => {
     expect(lines.some((l) => /previous context was closed/.test(l))).toBe(true);
   });
 
+  it('keeps the confirmed motif gate but schedules against the replacement context clock', async () => {
+    startState = 'running';
+    const core = make();
+    await flush();
+    core.setMusic('match', false);
+    const first = contexts[0]!;
+    first.currentTime = 5;
+    core.motif('kickoff', 2920);
+    await first.close();
+    core.context();
+    const second = contexts[1]!;
+    second.currentTime = 1;
+    expect(core.react('halfway', 3, 2979)).toBe(false);
+    const before = second.started.length;
+    expect(core.react('halfway', 3, 2980)).toBe(true);
+    expect(second.started[before]!.at).toBeCloseTo(1.035, 5);
+  });
+
+  it('drops both the interrupted opener and current voice when replacing the graph', async () => {
+    startState = 'running';
+    const core = make();
+    await flush();
+    core.setMusic('match', false);
+    const first = contexts[0]!;
+    first.currentTime = 5;
+    const sfx = core.buses()!.sfx;
+    const voice = () => first.nodes.filter(n => n.outputs.includes(sfx)).at(-1)!.gain as FakeParam;
+    expect(core.react('halfway')).toBe(true);
+    const opener = voice();
+    core.stopReaction('shot');
+    expect(core.react('miss')).toBe(true);
+    const miss = voice();
+    await first.close();
+    core.context();
+    core.stopReaction();
+    expect(opener.history).toEqual([1, 0]);
+    expect(miss.history).toEqual([]);
+  });
+
   it('the game engine adopts the core context and never closes it (session teardown, hot reload)', async () => {
     startState = 'running';
     const core = make();

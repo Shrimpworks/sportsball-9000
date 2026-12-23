@@ -414,6 +414,12 @@ export class AudioCore {
       return null;
     }
     this.ctx = ctx;
+    // A replacement context has a new clock and graph. Only the match's
+    // confirmed tick deadline survives the old context.
+    this.voiceAfter = 0;
+    this.voice = null;
+    this.halfwayOpenerEnd = 0;
+    this.interrupted = undefined;
     this.d.contexts += 1;
     this.d.createdAt = this.now();
     this.log(`[audio] context created (${ctx.state})`);
