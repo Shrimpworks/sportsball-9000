@@ -1,0 +1,54 @@
+terraform {
+  backend "s3" {
+    region                      = "auto"
+    use_lockfile                = true
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_s3_checksum            = true
+  }
+}
+
+variable "state_encryption_passphrase" {
+  description = "Protected passphrase used to encrypt OpenTofu state and plan data."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
+terraform {
+  encryption {
+    key_provider "pbkdf2" "sportsball" {
+      passphrase               = var.state_encryption_passphrase
+      key_length               = 32
+      iterations               = 600000
+      encrypted_metadata_alias = "ALIAS_PLACEHOLDER"
+    }
+
+    method "aes_gcm" "sportsball" {
+      keys = key_provider.pbkdf2.sportsball
+    }
+
+    state {
+      method   = method.aes_gcm.sportsball
+      enforced = true
+    }
+
+    plan {
+      method   = method.aes_gcm.sportsball
+      enforced = true
+    }
+  }
+}
+
+variable "cloudflare_account_id" {
+  type      = string
+  sensitive = true
+
+  validation {
+    condition     = can(regex("^[a-f0-9]{32}$", var.cloudflare_account_id))
+    error_message = "Expected a Cloudflare account ID."
+  }
+}

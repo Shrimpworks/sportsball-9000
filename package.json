@@ -20,7 +20,8 @@
     "e2e": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=chromium",
     "e2e:browsers": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=webkit --project=firefox --project=online-engines --workers=2",
     "e2e:determinism": "E2E_NO_SERVERS=1 playwright test --project=determinism",
-    "e2e:ui": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=chromium --ui"
+    "e2e:ui": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=chromium --ui",
+    "smoke:relay": "tsx scripts/relay-smoke.ts"
   },
   "dependencies": {
     "phaser": "4.3.0"

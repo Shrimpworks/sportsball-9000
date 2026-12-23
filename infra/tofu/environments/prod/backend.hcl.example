@@ -1,0 +1,6 @@
+# Copy to backend.hcl and substitute the existing values for this root.
+bucket = "<existing-bucket>"
+key    = "<existing-object-key>"
+endpoints = {
+  s3 = "https://storage.example.invalid"
+}
