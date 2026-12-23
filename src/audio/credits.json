@@ -1,0 +1,41 @@
+[
+  {
+    "id": "crowd-ambience",
+    "file": "public/audio/crowd-ambience.mp3",
+    "title": "Norwegian football match/soccer game ambience.WAV",
+    "author": "habbis92",
+    "source": "https://freesound.org/people/habbis92/sounds/206003/",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "\"Norwegian football match/soccer game ambience.WAV\" by habbis92 (freesound.org/s/206003), CC0",
+    "changes": "14 s excerpt (50-64 s) cut on MP3 frame boundaries from the Freesound 64 kbps preview; no re-encode",
+    "checked": "2026-11-28",
+    "evidence": "docs/audio-licences/crowd-ambience.txt"
+  },
+  {
+    "id": "crowd-cheer",
+    "file": "public/audio/crowd-cheer.mp3",
+    "title": "CRWDCheer_Cheering, Whistling, No Clapping_ShaneVincent_GSC24_SpacedOmni-MK012.wav",
+    "author": "ShangusBurger",
+    "source": "https://freesound.org/people/ShangusBurger/sounds/764273/",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "\"CRWDCheer_Cheering, Whistling, No Clapping\" by ShangusBurger (freesound.org/s/764273), CC0",
+    "changes": "5 s excerpt (0.9-5.9 s) cut on MP3 frame boundaries from the Freesound 64 kbps preview; no re-encode",
+    "checked": "2026-11-28",
+    "evidence": "docs/audio-licences/crowd-cheer.txt"
+  },
+  {
+    "id": "crowd-groan",
+    "file": "public/audio/crowd-groan.mp3",
+    "title": "CRWDReac_Crowd Sigh In Disappointment_ShaneVincent_GSC24_SpacedOmni-MK012.wav",
+    "author": "ShangusBurger",
+    "source": "https://freesound.org/people/ShangusBurger/sounds/764324/",
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "attribution": "\"CRWDReac_Crowd Sigh In Disappointment\" by ShangusBurger (freesound.org/s/764324), CC0",
+    "changes": "4.5 s excerpt (0.9-5.4 s) cut on MP3 frame boundaries from the Freesound 64 kbps preview; no re-encode",
+    "checked": "2026-11-28",
+    "evidence": "docs/audio-licences/crowd-groan.txt"
+  }
+]

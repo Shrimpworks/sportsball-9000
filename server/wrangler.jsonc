@@ -1,0 +1,31 @@
+// Local development only. Debug routes and relaxed limits are enabled.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "sportsball-9000-local",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../dist",
+    "binding": "ASSETS",
+    // Only these paths run the Worker (and count against Worker requests); every other path is a free static asset.
+    "run_worker_first": ["/ws/*", "/health", "/debug/*"]
+  },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }, { "name": "GATE", "class_name": "Gate" }] },
+  // new_sqlite_classes: Workers Free can only create SQLite-backed Durable Objects.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Gate"] }],
+  "observability": { "enabled": true },
+  // Local development (`wrangler dev --local`): localhost origins allowed, /debug on, and the per-address limits are
+  // relaxed because every local client (and every Playwright test) shares one address.
+  "vars": {
+    "ENVIRONMENT": "development",
+    "DEBUG_ENDPOINT": "1",
+    "MATCH_CAP_PER_DAY": "150",
+    "BUILD_SHA": "dev",
+    "MAX_CONNECTIONS_PER_IP": "200",
+    "MAX_LIVE_ROOMS_PER_IP": "100",
+    "MAX_ROOM_CREATES_PER_HOUR_PER_IP": "1000",
+    "BAD_CODE_LIMIT": "1000"
+  }
+}

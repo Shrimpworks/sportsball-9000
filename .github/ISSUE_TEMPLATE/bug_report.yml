@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in the game or the repo is broken.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Remove room codes, invite links and personal information before sharing logs or screenshots.
+        **Security problem?** Please do not file it here; see the security policy instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start Match against Pro
+        2. Hold Shift and press J near the goal
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Solo vs the computer
+        - Watch AI vs AI
+        - Online (2 players)
+        - Not in a match (menus, landing page, device page)
+        - Local development (npm run dev, tests, build)
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 159, Edge 159, Safari 27, Firefox 159 ...
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 26, Ubuntu 24.04 ...
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, a short screen recording or console errors (F12 → Console) are very welcome.

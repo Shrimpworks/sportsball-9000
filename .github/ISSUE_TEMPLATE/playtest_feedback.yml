@@ -1,0 +1,54 @@
+name: Playtest feedback
+description: You played a few matches; tell us how they felt.
+title: "playtest: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Short notes are perfect. Nothing here is a wrong answer.
+  - type: dropdown
+    id: mode
+    attributes:
+      label: What did you play?
+      multiple: true
+      options:
+        - Solo vs the computer
+        - Watch AI vs AI
+        - Online (2 players)
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Opponent level (solo) or AI teammate level (online)
+      multiple: true
+      options:
+        - Rookie
+        - Amateur
+        - Pro
+        - All-Star
+        - Legend
+  - type: input
+    id: matches
+    attributes:
+      label: How many matches, and the scores you remember
+      placeholder: 3 matches; lost 1-4, lost 2-3, won 3-2
+  - type: textarea
+    id: feel
+    attributes:
+      label: How did the match feel?
+      description: |
+        A few prompts, answer any:
+        - Was the difficulty about right, too easy or too hard?
+        - Could you always tell who you were controlling and where the ball was?
+        - Did passing, shooting and checking (tackling) do what you meant?
+        - Did any moment feel unfair or confusing?
+        - Online: did the other player's movement look smooth, or did it jump or stutter?
+        - Did you want to play another one?
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, OS and input
+      placeholder: Chrome on Windows, laptop keyboard

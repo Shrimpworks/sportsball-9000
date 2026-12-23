@@ -1,0 +1,38 @@
+.DS_Store
+node_modules/
+dist/
+coverage/
+*.local
+
+# Wrangler and Playwright output
+.wrangler/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Local tools, caches and diagnostic output
+.serena/
+.codebase-memory/
+*.tsbuildinfo
+npm-debug.log*
+
+# Wrangler local variables
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Local infrastructure files and sensitive inputs
+.terraform/
+*.tfvars
+*.tfvars.json
+backend.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+.plans/
+crash.log
+crash.*.log
+.env
+.env.*
+!.env.example

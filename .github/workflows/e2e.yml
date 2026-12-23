@@ -1,0 +1,170 @@
+# Playwright end-to-end suite. Runs on pushes to main (and by hand), and deliberately NOT on pull
+# requests: it takes several minutes, so the light PR check stays in ci.yml. There is no
+# `pull_request` trigger on purpose.
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run per ref. A newer main push waits for the running one instead of cancelling it (so a result
+# always lands), and GitHub keeps at most one waiting run per group, so a burst of pushes costs two runs.
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # wrangler runs locally for the relay; it never needs a Cloudflare account here.
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  e2e:
+    name: 'e2e (chromium: solo, spectate, online)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install (app and relay)
+        run: |
+          npm ci
+          npm ci --prefix server
+
+      - name: Install Chromium (and system libraries)
+        run: npx playwright install --with-deps chromium
+
+      - name: Build and run the chromium project
+        run: npm run e2e
+
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-chromium-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The same app specs in Playwright's WebKit and Firefox, and two-player online play across engine pairs
+  # (docs/browser-support.md). NON-BLOCKING: a failing cell shows red in the run, but the job is
+  # continue-on-error, so the workflow result follows the chromium and determinism jobs only. Each cell installs
+  # only the browsers it needs. Known flaky cells: none yet (list them here and in docs/browser-support.md).
+  # Left out of a cell on purpose: the webkit cell skips the @cpu-heavy tests (see the matrix).
+  engines:
+    name: 'e2e ${{ matrix.project }} (non-blocking)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # WebKit on a Linux runner (2 CPUs, 7 GB, software rendering) is several times slower than on a desktop:
+          # one test at a time (two workers filled the memory and the runner was killed), and the three tests
+          # tagged @cpu-heavy (spectate at 8x, a full 90 s online match, three players in one room) are left out
+          # because their wall-clock budgets cannot be met there. They pass in WebKit locally and in the other
+          # cells; see docs/browser-support.md.
+          - project: webkit
+            browsers: webkit
+            workers: 1
+            args: --grep-invert @cpu-heavy
+          - project: firefox
+            browsers: firefox
+            workers: 2
+            args: ''
+          # Every test here runs two browsers at once (one per player), so one test at a time.
+          - project: online-engines
+            browsers: chromium webkit firefox
+            workers: 1
+            args: ''
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install (app and relay)
+        run: |
+          npm ci
+          npm ci --prefix server
+
+      - name: Install ${{ matrix.browsers }} (and system libraries)
+        run: npx playwright install --with-deps ${{ matrix.browsers }}
+
+      # Firefox needs a real-time output clock to start Web Audio on headless Linux.
+      # A null sink renders samples without sending them to speakers.
+      - name: Provide silent Web Audio output for Firefox
+        if: matrix.project == 'firefox'
+        run: |
+          if ! test -d /dev/snd; then echo "No hardware sound devices"; fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=playwright
+          pactl list short sinks
+          echo 'PULSE_SINK=playwright' >> "$GITHUB_ENV"
+
+      - name: Build and run the ${{ matrix.project }} project
+        run: VITE_RELAY_URL=ws://127.0.0.1:8787 npx vite build && npx playwright test --project=${{ matrix.project }} --workers=${{ matrix.workers }} ${{ matrix.args }}
+
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-${{ matrix.project }}-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  determinism:
+    name: 'determinism (golden replay in chromium, webkit, firefox)'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium, WebKit and Firefox (and system libraries)
+        run: npx playwright install --with-deps chromium webkit firefox
+
+      - name: Run the determinism project
+        run: npm run e2e:determinism
+
+      - name: Upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-determinism-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore

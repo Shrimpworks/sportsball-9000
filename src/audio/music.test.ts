@@ -1,0 +1,36 @@
+import { expect, it } from 'vitest';
+import { FakeAudioContext, fakeTimers, type FakeParam } from './fake-audio';
+import { MusicPlayer } from './music';
+
+it('routes short event phrases to music during play and cancels pending notes on transitions', () => {
+  const ctx = new FakeAudioContext();
+  const audio = ctx as unknown as AudioContext;
+  const timers = fakeTimers();
+  const player = new MusicPlayer(audio, audio.destination, timers);
+  player.set('match', false);
+  expect(ctx.sources).toBe(0);
+  expect(timers.active).toBe(0);
+  player.motif('kickoff');
+  expect(ctx.started).toHaveLength(3);
+  expect(ctx.started[0]!.at).toBeCloseTo(0.4);
+  const bus = () => ctx.nodes.filter((n) => n.outputs.includes(ctx.destination)).at(-1)!.gain as FakeParam;
+  const opener = bus();
+  player.motif(null);
+  expect(opener.value).toBe(0);
+  expect(ctx.sources).toBe(3);
+  player.motif('goal');
+  expect(ctx.sources).toBe(7);
+  const goal = bus();
+  player.set('menu', false);
+  expect(goal.value).toBe(0);
+  const menuSources = ctx.sources;
+  player.motif('countdown');
+  expect(ctx.sources).toBe(menuSources);
+  player.set('match', true);
+  expect(timers.active).toBe(0);
+  expect(ctx.sources).toBe(menuSources);
+  player.motif('countdown');
+  const closing = bus();
+  player.stop();
+  expect(closing.value).toBe(0);
+});

@@ -1,0 +1,25 @@
+name: Feature request
+description: An idea for the game or the project.
+title: "idea: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. The project is small and scope is kept tight on purpose, so please check the open issues first. Bigger ideas are a conversation, not a promise.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like, and why?
+      description: The problem it solves or the moment in a match it would improve.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How might it work?
+      description: Optional. Rough is fine.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered

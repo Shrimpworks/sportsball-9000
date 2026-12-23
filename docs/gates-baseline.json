@@ -1,0 +1,37 @@
+{
+  "source": "40 mirror seeds per preset at pro/allstar/legend (240 instrumented matches)",
+  "savedAt": "2026-11-25T19:35:33.889Z",
+  "tracking": {
+    "matches": 240,
+    "zeroZeroPct": 0.4166666666666667,
+    "drawPct": 16.25,
+    "blowoutPct": 5,
+    "goalsPerMatch": 4.625,
+    "goalsPerMatchByLevel": {
+      "pro": 3.6125,
+      "allstar": 4.9,
+      "legend": 5.3625
+    },
+    "goalsSeByLevel": {
+      "pro": 0.18097288943060166,
+      "allstar": 0.19209043228962552,
+      "legend": 0.2194957901617573
+    },
+    "shotsPerTeam": 6.797916666666667,
+    "passesPerTeam": 41.61666666666667,
+    "checksPerTeam": 30.725,
+    "ownThirdTurnoversPerTeam": 1.5645833333333334,
+    "boxTurnoversPerTeam": 0.66875,
+    "boxStrippedPerTeam": 0.11875,
+    "goalAfterBoxTurnoverPct": 27.414330218068535,
+    "buildOutStripPct": 7.627803596686199,
+    "goalAfterOwnThirdTurnoverPct": 19.840213049267643,
+    "goalsFromOwnThirdTurnoverShare": 13.423423423423424,
+    "laneEntropy": 0.6926437126169394,
+    "centralEntryPct": 86.85015290519878,
+    "centralShotPct": 83.51210542445602,
+    "carryStraightness": 0.9427578626226327,
+    "beeline": 0.8790763296938848,
+    "possessionSeconds": 1.3931565873068215
+  }
+}

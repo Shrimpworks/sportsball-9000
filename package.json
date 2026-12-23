@@ -1,0 +1,36 @@
+{
+  "name": "sportsball-9000",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Sportsball 9000: a browser arcade sport. 90-second matches against the computer or one friend online.",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sim": "tsx scripts/sim.ts",
+    "netlog": "tsx scripts/netlog-summary.ts",
+    "check:links": "node scripts/check-links.mjs",
+    "e2e": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=chromium",
+    "e2e:browsers": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=webkit --project=firefox --project=online-engines --workers=2",
+    "e2e:determinism": "E2E_NO_SERVERS=1 playwright test --project=determinism",
+    "e2e:ui": "VITE_RELAY_URL=ws://127.0.0.1:8787 vite build && playwright test --project=chromium --ui"
+  },
+  "dependencies": {
+    "phaser": "4.2.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "jsdom": "31.0.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}
