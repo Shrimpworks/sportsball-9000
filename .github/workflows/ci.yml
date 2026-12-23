@@ -38,6 +38,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Test release shell guards
+        run: npm run test:ops
+
       - name: Build
         run: npm run build
 

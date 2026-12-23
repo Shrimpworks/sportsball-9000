@@ -43,6 +43,7 @@ After the two locked installs in [local setup](../server/README.md), use these c
 npm run typecheck
 npm run typecheck --prefix server
 npm test
+npm run test:ops  # Ubuntu CI shell checks require Bash and jq
 npm run check:links
 export WRANGLER_SEND_METRICS=false
 npm run build

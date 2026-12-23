@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run",
+    "test:ops": "node --test scripts/ops-shell.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview",
