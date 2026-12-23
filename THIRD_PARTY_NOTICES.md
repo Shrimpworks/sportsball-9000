@@ -80,17 +80,17 @@ Client versions from [package-lock.json](package-lock.json)
 
 | Package | Version | License |
 | --- | --- | --- |
-| @playwright/test | 1.65.1 | Apache-2.0 |
-| jsdom | 31.0.1 | MIT |
-| tsx | 4.23.15 | MIT |
-| typescript | 7.0.2 | Apache-2.0 |
-| vite | 8.4.0 | MIT |
+| @playwright/test | 1.66.1 | Apache-2.0 |
+| jsdom | 31.3.0 | MIT |
+| tsx | 4.23.16 | MIT |
+| typescript | 7.1.2 | Apache-2.0 |
+| vite | 8.4.4 | MIT |
 | vitest | 5.1.2 | MIT |
 
 Relay versions from [server/package-lock.json](server/package-lock.json)
 
 | Package | Version | License |
 | --- | --- | --- |
-| @cloudflare/workers-types | 5.20261127.1 | MIT OR Apache-2.0 |
-| typescript | 7.0.2 | Apache-2.0 |
-| wrangler | 4.169.0 | MIT OR Apache-2.0 |
+| @cloudflare/workers-types | 5.20261217.1 | MIT OR Apache-2.0 |
+| typescript | 7.1.2 | Apache-2.0 |
+| wrangler | 4.176.0 | MIT OR Apache-2.0 |
