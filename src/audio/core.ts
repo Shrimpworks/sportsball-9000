@@ -85,6 +85,7 @@ const VERIFY_POLL_MS = 20;
 const SILENT_AFTER_MS = 2500;
 /** Peak below this counts as silence (-66 dBFS). */
 const SILENCE = 0.0005;
+const VOICE_FADE = 0.012;
 const HINT_DELAY_MS = 700;
 
 type Listener = () => void;
@@ -98,6 +99,8 @@ export class AudioCore {
   private analyser: AnalyserNode | null = null;
   private player: MusicPlayer | null = null;
   private voice: GainNode | null = null;
+  private halfwayOpenerEnd = 0;
+  private interrupted?: { gain: AudioParam; fadeAt: number };
   private voiceAfter = 0;
   private readonly takes = new TakeCycle();
   private previewLoop = false;
@@ -246,20 +249,38 @@ export class AudioCore {
     return !this.hiddenTab && !this.settings.muted && this.settings.sfx > 0 && this.settings.master > 0;
   }
 
-  stopReaction(): void {
+  stopReaction(reason?: 'shot'): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // A goal, pause or mute must still be able to cut a deferred fade short,
+    // even if a save or miss has already taken over the voice slot.
+    if (this.interrupted && (!reason || now >= this.interrupted.fadeAt)) {
+      const { gain, fadeAt } = this.interrupted;
+      if (now < fadeAt) {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(1, now);
+        gain.linearRampToValueAtTime(0, now + VOICE_FADE);
+      }
+      this.interrupted = undefined;
+    }
     const voice = this.voice;
-    if (!voice || !this.ctx) return;
-    const t = this.ctx.currentTime;
+    if (!voice) return;
+    // Adjacent confirmed ticks can share an audio quantum. Let the first
+    // halfway note sound once, then yield the remaining phrase to the shot.
+    const t = reason === 'shot' ? Math.max(now, this.halfwayOpenerEnd - VOICE_FADE) : now;
+    if (t > now) this.interrupted = { gain: voice.gain, fadeAt: t };
     voice.gain.setValueAtTime(1, t);
-    voice.gain.linearRampToValueAtTime(0, t + 0.012);
+    voice.gain.linearRampToValueAtTime(0, t + VOICE_FADE);
     this.voice = null;
   }
 
   react(kind: Reaction, seed = 0): boolean {
     const ctx = this.ctx;
     if (!this.announcing || !ctx || ctx.state !== 'running' || !this.sfx || this.wantTrack !== 'match' || ctx.currentTime < this.voiceAfter) return false;
-    this.stopReaction();
-    this.voice = announce(ctx, this.sfx, kind, this.takes.next(kind, seed));
+    this.stopReaction(kind === 'miss' || kind === 'block' ? 'shot' : undefined);
+    const { bus, openerEnd } = announce(ctx, this.sfx, kind, this.takes.next(kind, seed));
+    this.voice = bus;
+    this.halfwayOpenerEnd = kind === 'halfway' ? openerEnd : 0;
     return true;
   }
 

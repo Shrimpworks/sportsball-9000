@@ -399,6 +399,28 @@ it.each([['halfway', 0.035], ['counter', 0.045], ['tackle', 0.15]] as const)(
   },
 );
 
+it.each([[0, 121], [1, 152], [2, 106]] as const)('halfway take %i survives a shot until %i ms, but yields to a goal', async (seed, end) => {
+  startState = 'running';
+  const core = make();
+  await flush();
+  const ctx = contexts[0]!;
+  core.setMusic('match', false);
+  ctx.currentTime = 10;
+  expect(core.react('halfway', seed)).toBe(true);
+  const bus = ctx.nodes.filter(n => n.outputs.includes(core.buses()!.sfx)).at(-1)!;
+  const gain = bus.gain as AudioParam;
+  const ramp = vi.spyOn(gain, 'linearRampToValueAtTime');
+  const cancel = vi.spyOn(gain, 'cancelScheduledValues');
+  ctx.currentTime += 1 / 60;
+  core.stopReaction('shot');
+  expect(ramp.mock.calls[0]![1]).toBeCloseTo(10 + end / 1000);
+  expect(core.react('miss')).toBe(true);
+  expect(ramp).toHaveBeenCalledTimes(1);
+  core.motif('goal');
+  expect(cancel).toHaveBeenCalledWith(ctx.currentTime);
+  expect(ramp.mock.calls[1]![1]).toBeCloseTo(ctx.currentTime + 0.012);
+});
+
 it.each([['halfway', 3], ['counter', 3], ['tackle', 4]] as const)(
   '%s cycles distinct rhythms and avoids both the previous opener and last take on rematch',
   async (kind, count) => {

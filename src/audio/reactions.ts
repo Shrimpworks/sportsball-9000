@@ -16,7 +16,7 @@ const HALFWAY = MATCH_TICKS / 2;
 // Allow round-off from reconstructing an exact boundary hit after several ticks.
 const EPSILON = 1e-9;
 
-type Output = { react(kind: Reaction, seed: number): boolean; stopReaction(): void };
+type Output = { react(kind: Reaction, seed: number): boolean; stopReaction(reason?: 'shot'): void };
 
 export class ShotReader {
   private flight?: Flight;
@@ -103,7 +103,7 @@ export class ShotReader {
     this.flight = undefined;
     if (events.length) {
       const freshShot = events.some((e) => e.type === 'shot' && !e.clearance);
-      if (freshShot) this.output?.stopReaction();
+      if (freshShot) this.output?.stopReaction('shot');
       // A defender may collect and release between frames. Only the first release
       // immediately after a tracked on-target flight can confirm that hidden catch.
       const first = events[0]!;

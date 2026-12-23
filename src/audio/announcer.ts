@@ -74,7 +74,7 @@ export class TakeCycle {
   }
 }
 
-export function announce(ctx: BaseAudioContext, out: AudioNode, kind: Reaction, take: number): GainNode {
+export function announce(ctx: BaseAudioContext, out: AudioNode, kind: Reaction, take: number) {
   const bus = ctx.createGain();
   bus.connect(out);
   const line = stage[kind][take]!;
@@ -119,5 +119,6 @@ export function announce(ctx: BaseAudioContext, out: AudioNode, kind: Reaction, 
     const [offset, frequency, duration] = breaths[take]!;
     new Kit(ctx, bus, 0.5).burst('bandpass', frequency, 0.9, start + offset / 1000, duration / 1000, 0.09, bus, 0.012);
   }
-  return bus;
+  const [offset, length] = line[0]!;
+  return { bus, openerEnd: start + (offset + length) / 1000 };
 }
