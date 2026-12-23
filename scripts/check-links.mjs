@@ -53,6 +53,10 @@ export function extractLinks(markdown) {
 /** True for targets this check does not resolve on disk (URLs with a scheme, protocol-relative URLs). */
 export const isExternal = (target) => /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//');
 
+// Split only at complete tags and comments. Quoted attributes can contain angle brackets.
+const attribute = /[a-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'`=<>]+))?/;
+const headingMarkup = new RegExp(String.raw`<!--.*?-->|</[a-z][a-z0-9-]*\s*>|<[a-z][a-z0-9-]*(?:\s+${attribute.source})*\s*/?>`, 'i');
+
 /** GitHub's heading anchor: lower case, punctuation dropped, spaces to hyphens, repeats numbered -1, -2, ... */
 export function headingAnchors(markdown) {
   const anchors = new Set();
@@ -62,10 +66,10 @@ export function headingAnchors(markdown) {
     if (!m) continue;
     const base = m[1]
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images keep their text
-      .replace(/<[^>]+>/g, '')
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-      .replace(/\s/g, '-');
+      .split(headingMarkup)
+      // Join only anchor characters so surrounding text cannot form new markup.
+      .map((text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/\s/g, '-'))
+      .join('');
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     anchors.add(n === 0 ? base : `${base}-${n}`);
