@@ -44,9 +44,35 @@ describe('headingAnchors', () => {
     const anchors = headingAnchors(['# How it works', '## Play (staging)', '## Notes', '## Notes', '### `npm` & you'].join('\n'));
     expect([...anchors]).toEqual(['how-it-works', 'play-staging', 'notes', 'notes-1', 'npm--you']);
   });
+
+  it('keeps literal text around nested angle brackets and skips complete tags', () => {
+    const md = ['# <scr<script>ipt>', '# A < B <i>and</i> C > D', '# <span title="a > b">Notes</span>'].join('\n');
+    expect([...headingAnchors(md)]).toEqual(['script', 'a--b-and-c--d', 'notes']);
+  });
+
+  it('distinguishes adjacent comparisons from attributes, comments and self-closing tags', () => {
+    const md = ['# x<y && z>w', '# <span hidden data-id=1>One</span><!-- note --><br/>Two'].join('\n');
+    expect([...headingAnchors(md)]).toEqual(['xy--zw', 'onetwo']);
+  });
+
+  it('keeps Markdown labels, inline code, duplicate numbering and explicit anchors', () => {
+    const heading = '## <em>[Café](guide.md)</em> ![Logo](logo.png) `v2_0`';
+    const md = [heading, heading, '```', '# Hidden', '```', '<a id="intro"></a>', '<a name="legacy"></a>'].join('\n');
+    expect([...headingAnchors(md)]).toEqual(['café-logo-v2_0', 'café-logo-v2_0-1', 'intro', 'legacy']);
+  });
 });
 
 describe('checkFile', () => {
+  it('resolves comparison text in headings and rejects the truncated fragment', () => {
+    const files = {
+      'README.md': '[full](math.md#2--3-and-4--1) [truncated](math.md#2--1)',
+      'math.md': '## 2 < 3 and 4 > 1',
+    };
+    expect(checkFile('README.md', tree(files))).toEqual([
+      { line: 1, target: 'math.md#2--1', reason: 'no heading #2--1' },
+    ]);
+  });
+
   it('reports missing files, missing headings and paths outside the repository', () => {
     const files = {
       'README.md': '# Top\n[ok](docs/a.md#intro) [dir](docs) [self](#top) [bad](docs/none.md) [anchor](docs/a.md#nope) [up](../x.md) [line](src/x.ts#L3)',
