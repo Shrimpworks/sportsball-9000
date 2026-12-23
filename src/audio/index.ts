@@ -55,7 +55,7 @@ export function createAudioSystem(win: Window, mode?: AudioMode): AudioSystem {
     },
   });
   const reader = new ShotReader(core);
-  const director = new AudioDirector(engine, (id) => core.motif(id));
+  const director = new AudioDirector(engine, (id, tick) => core.motif(id, tick));
   // Readable state for e2e and support: off | locked | running.
   const showStatus = (): void => {
     doc.documentElement.dataset.audio = engine.status;

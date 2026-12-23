@@ -20,7 +20,7 @@ function listen(): void {
     __online: OnlineSession;
     __sportsball9000Audio: AudioSystem;
     __sportsball9000AudioCore: {
-      react(id: string, seed: number): boolean;
+      react(id: string, seed: number, tick: number): boolean;
       voice: GainNode;
     };
     trace: Trace;
@@ -75,8 +75,8 @@ function listen(): void {
     }
   };
   const react = core.react.bind(core);
-  core.react = (id, seed) => {
-    if (!react(id, seed)) return false;
+  core.react = (id, seed, callTick) => {
+    if (!react(id, seed, callTick)) return false;
     const key = tick + ':' + id;
     trace.calls.push(key);
     measure(core.voice, key);
@@ -162,6 +162,7 @@ test('both players hear settled events under rollback', { tag: '@cpu-heavy' }, a
         expect(log.cues.filter((k) => /:(pass|receive|check|shot|clearance)$/.test(k))).toEqual(log.actions);
         expect(log.cues.filter((k) => k.endsWith(':whistleFullTime'))).toHaveLength(1);
         expect(log.rendered.filter((k) => k.endsWith(':whistleFullTime'))).toHaveLength(1);
+        expect(log.calls.filter((k) => k.endsWith(':halfway'))).toHaveLength(1);
         expect(log.rendered.filter((k) => k.endsWith(':halfway'))).toHaveLength(1);
       }
       expect(home.cues).toEqual(away.cues);
@@ -172,5 +173,98 @@ test('both players hear settled events under rollback', { tag: '@cpu-heavy' }, a
     }
   } finally {
     await host.close();
+  }
+});
+
+// Exercise the production reader and Web Audio graph with a known confirmation boundary.
+// Keep unrelated UI, music and network activity out of this sample measurement.
+async function crossing(page: Page, split: boolean) {
+  await page.route('**/crossing', route => route.fulfill({ contentType: 'text/html', body: '<button>Enable audio</button>' }));
+  await page.goto('http://127.0.0.1:' + DEV_PORT + '/crossing');
+  await page.getByRole('button').click();
+  return page.evaluate(async (split) => {
+    const load = (path: string) => import('/src/' + path + '.ts');
+    const { installAudioCore }: typeof import('../src/audio/core') = await load('audio/core');
+    const { ShotReader }: typeof import('../src/audio/reactions') = await load('audio/reactions');
+    const { ConfirmedAudio }: typeof import('../src/online/confirmed-audio') = await load('online/confirmed-audio');
+    const { createMatch }: typeof import('../src/game/match') = await load('game/match');
+    const { PRESETS, MATCH_TICKS, TICKS_PER_SECOND }: typeof import('../src/game/config') = await load('game/config');
+    const core = installAudioCore(window, { mode: 'on' });
+    const ctx = core.context()!;
+    await ctx.resume();
+    core.setMusic('match', false);
+    const until = async (time: number) => {
+      while (ctx.currentTime < time) await new Promise(requestAnimationFrame);
+    };
+    const run = async (cancel: boolean) => {
+      const states = [0, 1, 2].map(tick => {
+        const s = createMatch(PRESETS[0]!, { seed: 3 });
+        s.tick = tick;
+        s.ticksRemaining = MATCH_TICKS / 2 + 1 - tick;
+        return s;
+      });
+      states[2]!.events = [{ type: 'shot', tick: 2, team: 'home', athleteId: 1, x: 400, y: 270 }];
+      const reader = new ShotReader(core);
+      const meters: AnalyserNode[] = [];
+      const audio = new ConfirmedAudio(view => {
+        if (reader.update(view) !== 'halfway') return;
+        const meter = ctx.createAnalyser();
+        meter.fftSize = 32768;
+        (core as unknown as { voice: GainNode }).voice.connect(meter);
+        meters.push(meter);
+      });
+      const line = { presentationTick: 0, knownThrough: () => 2, savedState: (tick: number) => states[tick] };
+      const push = (end: number) => {
+        line.presentationTick = end;
+        audio.update({ scene: 'match', state: states[2] }, line);
+      };
+      push(0);
+      const start = ctx.currentTime;
+      if (split && !cancel) {
+        push(1);
+        await until(start + 1 / TICKS_PER_SECOND);
+      }
+      push(2);
+      push(2);
+      if (cancel) core.motif('goal');
+      const elapsed = ctx.currentTime - start;
+      // Cover the whole phrase. Count samples above the match probe's threshold
+      // in a single window, so overlapping analyser reads never inflate duration.
+      const samples = new Float32Array(32768);
+      const audibleMs = meters.map(() => 0);
+      do {
+        await new Promise(requestAnimationFrame);
+        meters.forEach((meter, i) => {
+          meter.getFloatTimeDomainData(samples);
+          const count = samples.reduce((n, v) => n + Number(Math.abs(v) > 0.0001), 0);
+          audibleMs[i] = Math.max(audibleMs[i]!, count * 1000 / ctx.sampleRate);
+        });
+      } while (ctx.currentTime < start + 0.52);
+      return { elapsed, audibleMs };
+    };
+    return { shot: await run(false), goal: await run(true) };
+  }, split);
+}
+
+test('halfway renders once across a fresh shot but a goal cancels it', async ({ browserName }) => {
+  test.skip(browserName !== 'chromium', 'Separate muted Chromium processes');
+  const client = async (split: boolean) => {
+    const browser = await chromium.launch({ args: ['--mute-audio', '--disable-3d-apis'] });
+    try {
+      return await crossing(await browser.newPage(), split);
+    } finally {
+      await browser.close();
+    }
+  };
+  const results = await Promise.all([client(false), client(true)]);
+  const evidence = JSON.stringify(results);
+  console.log('Halfway sample windows', evidence);
+  // In the batch the shot must still interrupt before the second note.
+  expect(results[0].shot.audibleMs[0], evidence).toBeLessThan(100);
+  for (const { shot, goal } of results) {
+    expect(goal.audibleMs, evidence).toEqual([0]);
+    expect(shot.audibleMs, evidence).toHaveLength(1);
+    // Seed 3 opens with an 86 ms note. A clipped transient is insufficient.
+    expect(shot.audibleMs[0], evidence).toBeGreaterThan(40);
   }
 });
