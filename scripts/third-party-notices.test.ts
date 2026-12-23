@@ -119,7 +119,7 @@ describe('collectShippedPackages', () => {
 
   it('reads this repo: phaser and eventemitter3, both MIT, with their own license files', () => {
     const pkgs = collectShippedPackages({ root: repoRoot });
-    expect(pkgs.map((p) => `${p.name}@${p.version} ${p.license}`)).toEqual(['eventemitter3@5.0.4 MIT', 'phaser@4.2.1 MIT']);
+    expect(pkgs.map((p) => `${p.name}@${p.version} ${p.license}`)).toEqual(['eventemitter3@5.0.4 MIT', 'phaser@4.3.0 MIT']);
     expect(pkgs.find((p) => p.name === 'phaser')!.licenseFiles[0]!.text).toBe(fs.readFileSync(join(repoRoot, 'node_modules/phaser/LICENSE.md'), 'utf8').replace(/\r\n?/g, '\n').trim());
     const lock = JSON.parse(fs.readFileSync(join(repoRoot, 'package-lock.json'), 'utf8')) as { packages: Record<string, { dev?: boolean }> };
     const devOnly = Object.keys(lock.packages).filter((k) => lock.packages[k]!.dev).map(packageNameFromLockPath);
@@ -257,7 +257,7 @@ describe('vite build', () => {
     expect(text).toBe(renderNotices(collectShippedPackages({ root: repoRoot }), collectAudioAssets({ root: repoRoot })));
     expect(text).toContain('Audio assets');
     expect(text).toContain('Credit: "CRWDCheer_Cheering, Whistling, No Clapping" by ShangusBurger');
-    expect(text).toContain('phaser 4.2.1');
+    expect(text).toContain('phaser 4.3.0');
     expect(text).toContain('eventemitter3 5.0.4');
     expect(text).toContain('Copyright (c) 2026 Richard Davey, Phaser Studio Inc.');
     expect(text).toContain('THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND');
@@ -274,7 +274,7 @@ describe('vite build', () => {
     for (const code of phaserChunks) {
       expect(code.startsWith('/*! @license\n')).toBe(true);
       const header = code.slice(0, code.indexOf('*/') + 2);
-      expect(header).toContain('phaser 4.2.1 (MIT) Copyright (c) 2026 Richard Davey, Phaser Studio Inc.');
+      expect(header).toContain('phaser 4.3.0 (MIT) Copyright (c) 2026 Richard Davey, Phaser Studio Inc.');
       expect(header).toContain('eventemitter3 5.0.4 (MIT) Copyright (c) 2014 Arnout Kazemier');
       expect(header).toContain(NOTICES_FILE);
     }
