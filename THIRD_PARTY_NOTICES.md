@@ -8,10 +8,10 @@ Sportsball 9000 is inspired by *Crunchball 3000* by Ben Olding. That is a design
 
 | Package | Version | License |
 | --- | --- | --- |
-| phaser | 4.2.1 | MIT |
+| phaser | 4.3.0 | MIT |
 | eventemitter3 | 5.0.4 | MIT |
 
-### phaser 4.2.1
+### phaser 4.3.0
 
 ```text
 The MIT License (MIT)
