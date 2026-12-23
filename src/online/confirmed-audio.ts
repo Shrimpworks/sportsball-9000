@@ -1,6 +1,33 @@
 import { SMALL_CUE_MAX_LAG_TICKS, type AudioView } from '../audio/director';
-import type { MatchState } from '../game/types';
+import type { MatchState, Team } from '../game/types';
 import type { Rollback } from '../net/rollback';
+import { lobbyModel } from '../ui/lobby';
+import type { OnlineSession } from './session';
+
+export function onlineAudioView(session: OnlineSession): AudioView {
+  const v = session.view();
+  const sim = session.sim;
+  const side = session.localSide;
+  const confirmedTick = session.client?.rb?.authoritative ?? 0;
+  // A retry may still have a simulation, and joined can precede the resumed
+  // start. A real lobby snapshot means the room was recreated instead.
+  if (session.client?.params && ((v.kind === 'problem' && v.problem.kind === 'reconnecting') ||
+      (v.kind === 'lobby' && v.input.lobby === null))) {
+    return { scene: 'reconnecting' };
+  }
+  if (sim && (v.kind === 'match' || (v.kind === 'problem' && v.problem.kind === 'peer-gone'))) {
+    return { scene: 'match', state: sim.state, localSide: side, confirmedTick };
+  }
+  if (sim && v.kind === 'result') {
+    return { scene: 'result', state: sim.state, localSide: side, confirmedTick, peerReady: v.result.rematch === 'opponent-ready' };
+  }
+  if (v.kind === 'lobby') {
+    const peer: Team | null = side === 'home' ? 'away' : side === 'away' ? 'home' : null;
+    const seat = peer ? v.input.lobby?.seats[peer] : undefined;
+    return { scene: 'lobby', countdown: lobbyModel(v.input).countdown, peerReady: !!(seat?.present && seat.ready) };
+  }
+  return { scene: 'menu' };
+}
 
 type Timeline = Pick<Rollback, 'presentationTick' | 'savedState' | 'knownThrough'>;
 

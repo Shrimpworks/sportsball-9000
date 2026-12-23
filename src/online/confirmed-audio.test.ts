@@ -41,6 +41,18 @@ function listen() {
 }
 
 describe('confirmed online playback', () => {
+  it('keeps the opening whistle and music armed when both timelines start at zero', () => {
+    const { audio, push, sounds } = listen();
+    push(history(), 0);
+    audio.update({ scene: 'reconnecting' });
+    const resumed = history();
+    push(resumed, 0);
+    expect(sounds).toEqual([]);
+    push(resumed, 1);
+    push(resumed, 1);
+    expect(sounds).toEqual(['whistleKickoff', 'kickoff']);
+  });
+
   it.each([true, false])('never replays the opening or the resume tick (reconnecting frame: %s)', reconnecting => {
     const { audio, push, sounds, ticks } = listen();
     const first = history();
