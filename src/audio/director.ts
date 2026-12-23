@@ -119,7 +119,7 @@ export class AudioDirector {
 
   constructor(
     private readonly out: AudioOut,
-    private readonly motif?: (id: Motif | null) => void,
+    private readonly motif?: (id: Motif | null, confirmedTick?: number) => void,
   ) {}
 
   /** Call once per frame (or per tick) with what is on screen. Idempotent for an unchanged view. */
@@ -167,7 +167,9 @@ export class AudioDirector {
     const track: MusicTrack = view.scene === 'match' ? 'match' : 'menu';
     this.out.music(track, finalStretch);
     // Select the track before sending an opening event. Never carry a phrase into full time.
-    if (phrase && view.scene === 'match' && state?.phase !== 'finished') this.motif?.(phrase);
+    if (phrase && view.scene === 'match' && state && state.phase !== 'finished') {
+      this.motif?.(phrase, view.confirmedTick === undefined ? undefined : state.tick);
+    }
     const bed =
       view.scene === 'match' && state && state.phase !== 'finished'
         ? finalStretch || state.phase === 'goal'

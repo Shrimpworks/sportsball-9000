@@ -15,6 +15,7 @@
 // - Every transition is one console.info line ("[audio] …"); diag() feeds the ?audio=debug panel and the DEV menu.
 
 import { announce, TakeCycle } from './announcer';
+import { TICKS_PER_SECOND } from '../game/config';
 import type { Reaction } from './reactions';
 import type { Motif } from './director';
 import { MusicPlayer, type MusicStyle, type Track } from './music';
@@ -85,6 +86,7 @@ const VERIFY_POLL_MS = 20;
 const SILENT_AFTER_MS = 2500;
 /** Peak below this counts as silence (-66 dBFS). */
 const SILENCE = 0.0005;
+const VOICE_FADE = 0.012;
 const HINT_DELAY_MS = 700;
 
 type Listener = () => void;
@@ -98,7 +100,10 @@ export class AudioCore {
   private analyser: AnalyserNode | null = null;
   private player: MusicPlayer | null = null;
   private voice: GainNode | null = null;
+  private halfwayOpenerEnd = 0;
+  private interrupted?: { gain: AudioParam; fadeAt: number };
   private voiceAfter = 0;
+  private voiceAfterTick?: number;
   private readonly takes = new TakeCycle();
   private previewLoop = false;
   private style: MusicStyle = 'default';
@@ -236,8 +241,9 @@ export class AudioCore {
     this.applyMusic();
   }
 
-  motif(id: Motif | null): void {
+  motif(id: Motif | null, confirmedTick?: number): void {
     this.stopReaction();
+    this.voiceAfterTick = id && confirmedTick !== undefined ? confirmedTick + TICKS_PER_SECOND : undefined;
     this.voiceAfter = id && this.ctx ? this.ctx.currentTime + 1 : 0;
     this.player?.motif(id);
   }
@@ -246,20 +252,44 @@ export class AudioCore {
     return !this.hiddenTab && !this.settings.muted && this.settings.sfx > 0 && this.settings.master > 0;
   }
 
-  stopReaction(): void {
+  stopReaction(reason?: 'shot'): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // A goal, pause or mute must still be able to cut a deferred fade short,
+    // even if a save or miss has already taken over the voice slot.
+    if (this.interrupted && (!reason || now >= this.interrupted.fadeAt)) {
+      const { gain, fadeAt } = this.interrupted;
+      if (now < fadeAt) {
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(1, now);
+        gain.linearRampToValueAtTime(0, now + VOICE_FADE);
+      }
+      this.interrupted = undefined;
+    }
     const voice = this.voice;
-    if (!voice || !this.ctx) return;
-    const t = this.ctx.currentTime;
+    if (!voice) return;
+    // Adjacent confirmed ticks can share an audio quantum. Let the first
+    // halfway note sound once, then yield the remaining phrase to the shot.
+    const t = reason === 'shot' ? Math.max(now, this.halfwayOpenerEnd - VOICE_FADE) : now;
+    if (t > now) this.interrupted = { gain: voice.gain, fadeAt: t };
     voice.gain.setValueAtTime(1, t);
-    voice.gain.linearRampToValueAtTime(0, t + 0.012);
+    voice.gain.linearRampToValueAtTime(0, t + VOICE_FADE);
     this.voice = null;
   }
 
-  react(kind: Reaction, seed = 0): boolean {
+  react(kind: Reaction, seed = 0, tick?: number): boolean {
     const ctx = this.ctx;
-    if (!this.announcing || !ctx || ctx.state !== 'running' || !this.sfx || this.wantTrack !== 'match' || ctx.currentTime < this.voiceAfter) return false;
-    this.stopReaction();
-    this.voice = announce(ctx, this.sfx, kind, this.takes.next(kind, seed));
+    if (!this.announcing || !ctx || ctx.state !== 'running' || !this.sfx || this.wantTrack !== 'match') return false;
+    // Online, both peers must accept the same settled tick. A batched confirmation
+    // may arrive early on the audio clock, so still reserve the full motif below.
+    if (this.voiceAfterTick !== undefined && tick !== undefined) {
+      if (tick < this.voiceAfterTick) return false;
+    } else if (ctx.currentTime < this.voiceAfter) return false;
+    this.stopReaction(kind === 'miss' || kind === 'block' ? 'shot' : undefined);
+    const start = Math.max(ctx.currentTime, this.voiceAfter);
+    const { bus, openerEnd } = announce(ctx, this.sfx, kind, this.takes.next(kind, seed), start);
+    this.voice = bus;
+    this.halfwayOpenerEnd = kind === 'halfway' ? openerEnd : 0;
     return true;
   }
 
@@ -384,6 +414,12 @@ export class AudioCore {
       return null;
     }
     this.ctx = ctx;
+    // A replacement context has a new clock and graph. Only the match's
+    // confirmed tick deadline survives the old context.
+    this.voiceAfter = 0;
+    this.voice = null;
+    this.halfwayOpenerEnd = 0;
+    this.interrupted = undefined;
     this.d.contexts += 1;
     this.d.createdAt = this.now();
     this.log(`[audio] context created (${ctx.state})`);
