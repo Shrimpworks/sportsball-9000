@@ -52,7 +52,7 @@ npm run check:staging --prefix server
 actionlint
 ```
 
-For an optional local rollback match, run the local relay in a separate terminal, then `npm run smoke:relay -- --rtt 80 --jitter 10 --rooms 1`. It uses loopback only and checks both final simulation hashes. Stop the local relay afterwards.
+For an optional local rollback match, run the local relay in a separate terminal, then `npm run smoke:relay -- --rtt 80 --jitter 10 --rooms 1`. It uses loopback only, waits for both clients to receive relay confirmation and checks both final simulation hashes. Stop the local relay afterwards.
 
 Use OpenTofu 1.12.5 and the committed provider locks. The [validation workflow](../.github/workflows/tofu-validate.yml) uses synthetic values, no secrets and no backend. For fully offline checks configure a local provider mirror first. Run in a clean shell with no real credentials.
 

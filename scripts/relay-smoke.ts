@@ -1,5 +1,6 @@
-import { randomRoomCode } from '../src/net/room-code';
 // Local two-client rollback smoke with seeded latency, jitter and loss.
+import { randomRoomCode } from '../src/net/room-code';
+import { relayResult } from './relay-result';
 import { MatchSim, matchSimVersion } from '../src/net/match-sim';
 import { DelayedTransport } from '../src/net/delayed-transport';
 import { TICK_MS } from '../src/net/protocol';
@@ -24,7 +25,7 @@ const version = matchSimVersion();
 const t0 = performance.now();
 const now = () => performance.now() - t0;
 
-type Pair = { room: string; home: RollbackClient; away: RollbackClient; acc: { home: number; away: number }; rollbackDepths: number[] };
+type Pair = { home: RollbackClient; away: RollbackClient; acc: { home: number; away: number } };
 const pairs: Pair[] = [];
 for (let r = 0; r < ROOMS; r++) {
   const room = randomRoomCode();
@@ -45,7 +46,7 @@ for (let r = 0; r < ROOMS; r++) {
   const away = mk('away', 2);
   home.ready();
   away.ready();
-  pairs.push({ room, home, away, acc: { home: 0, away: 0 }, rollbackDepths: [] });
+  pairs.push({ home, away, acc: { home: 0, away: 0 } });
 }
 
 let last = now();
@@ -64,18 +65,11 @@ const timer = setInterval(() => {
       }
     }
   }
-  const done = pairs.every((p) => ['finished', 'ended'].includes(p.home.state) && ['finished', 'ended'].includes(p.away.state));
-  if (done || t > MAX_S * 1000) {
-    clearInterval(timer);
-    let bad = 0;
-    console.log(`RTT ${RTT} jitter ${JITTER} loss ${(LOSS * 100).toFixed(0)}% rooms ${ROOMS}`);
-    for (const p of pairs) {
-
-      const hh = p.home.sim?.hash(), ah = p.away.sim?.hash();
-      const ok = hh !== undefined && hh === ah && p.home.state === 'finished' && p.away.state === 'finished' && p.home.endInfo?.reason !== 'abort';
-      if (!ok) bad++;
-    }
-    console.log(bad === 0 ? 'ALL OK' : `FAILURES: ${bad}`);
-    process.exit(bad === 0 ? 0 : 1);
-  }
+  const results = pairs.map(({ home, away }) => relayResult(home, away, t >= MAX_S * 1000));
+  if (results.includes('pending')) return;
+  clearInterval(timer);
+  const bad = results.filter(result => result === 'failed').length;
+  console.log(`RTT ${RTT} jitter ${JITTER} loss ${(LOSS * 100).toFixed(0)}% rooms ${ROOMS}`);
+  console.log(bad === 0 ? 'ALL OK' : `FAILURES: ${bad}`);
+  process.exit(bad === 0 ? 0 : 1);
 }, 4);

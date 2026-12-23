@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { target, publish } from './release.mjs';
+import { relayResult } from './relay-result.ts';
 import { healthy, smoke } from './smoke.mjs';
 
 const read = path => readFileSync(path, 'utf8');
@@ -127,10 +128,31 @@ describe('workflow boundaries', () => {
       "inputs.confirm == 'deploy production'"]) expect(deploy.split(guard)).toHaveLength(3);
     expect(deploy).toContain('environment: ${{ inputs.target }}');
     expect(deploy).toContain('EXPECTED_SHA: ${{ github.sha }}');
-    expect(deploy).toContain('refs/tags/$TAG^{commit}');
     expect(deploy).toContain('.isDraft == false and .isPrerelease == false');
     expect(deploy.match(/VITE_DEV_MODE/g)).toHaveLength(1);
     expect(deploy).toMatch(/if: inputs.target == 'staging'\s+env:\s+VITE_DEV_MODE: '1'/);
+  });
+
+  it('requires a fresh remote tag match after building, even for a published release', () => {
+    const verify = deploy.split('- name: Verify current main')[1].split('- name: Publish')[0].split('run: |')[1];
+    expect(deploy.indexOf(verify)).toBeGreaterThan(deploy.indexOf('Build production assets'));
+    const mocks = `
+      git() { echo "$GITHUB_SHA"; }
+      gh() {
+        case "$1 $2" in
+          "api repos/$GITHUB_REPOSITORY/git/ref/heads/main") echo "$GITHUB_SHA" ;;
+          "release view") echo '{"tagName":"v1","isDraft":false,"isPrerelease":false}' ;;
+          "api repos/$GITHUB_REPOSITORY/commits/tags/v1") echo "$REMOTE_TAG_SHA" ;;
+          *) exit 2 ;;
+        esac
+      }
+    `;
+    const check = remote => spawnSync('bash', ['-c', mocks + verify], {
+      env: { ...release, TARGET: 'production', CONFIRM: 'deploy production', TAG: 'v1', REMOTE_TAG_SHA: remote },
+    }).status;
+    expect(check(sha)).toBe(0);
+    expect(check('b'.repeat(40))).toBe(1);
+    expect(check('')).toBe(1);
   });
 
   it('refuses to render state configuration without a safe literal alias', () => {
@@ -138,5 +160,29 @@ describe('workflow boundaries', () => {
       const result = spawnSync('bash', ['infra/tofu/prepare.sh', 'prod'], { env: { STATE_METADATA_ALIAS: alias } });
       expect(result.status).toBe(1);
     }
+  });
+});
+
+describe('relay result confirmation', () => {
+  const seat = (reason, digest = 'same') => ({
+    endInfo: reason ? { reason, winner: null } : null, sim: { hash: () => digest },
+  });
+  const finished = seat('finished');
+
+  it('keeps pumping matching local results until both confirmations arrive', () => {
+    expect(relayResult(seat(), seat(), false)).toBe('pending');
+    expect(relayResult(finished, seat(), false)).toBe('pending');
+    expect(relayResult(seat(), finished, false)).toBe('pending');
+    expect(relayResult(finished, finished, false)).toBe('passed');
+  });
+
+  it('fails on timeout, refusal, absent simulation or divergent hashes', () => {
+    expect(relayResult(finished, seat(), true)).toBe('failed');
+    for (const reason of ['abort', 'forfeit']) {
+      expect(relayResult(seat(reason), finished, false)).toBe('failed');
+      expect(relayResult(finished, seat(reason), false)).toBe('failed');
+    }
+    expect(relayResult(finished, { ...finished, sim: null }, false)).toBe('failed');
+    expect(relayResult(finished, seat('finished', 'different'), false)).toBe('failed');
   });
 });
