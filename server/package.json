@@ -3,10 +3,12 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Local Sportsball 9000 static site and two-player relay.",
+  "description": "Sportsball 9000 static site and two-player relay.",
   "scripts": {
     "dev": "wrangler dev --port 8787 --local",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:staging": "wrangler deploy --dry-run --config wrangler.release.json --env staging --name sampleapp-staging",
+    "check:production": "wrangler deploy --dry-run --config wrangler.release.json --env production --name sampleapp"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

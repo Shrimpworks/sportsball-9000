@@ -1,0 +1,97 @@
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment
+        type: choice
+        options: [staging, production]
+        required: true
+      release_tag:
+        description: Published stable release at main (production only)
+        type: string
+      confirm:
+        description: Type "deploy production" for production
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    if: >-
+      github.repository == 'Shrimpworks/sportsball-9000' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && vars.DEPLOY_ENABLED == 'true' &&
+      (inputs.target == 'staging' ||
+       (inputs.target == 'production' && vars.PRODUCTION_ENABLED == 'true' &&
+        inputs.confirm == 'deploy production' && inputs.release_tag != ''))
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    if: >-
+      github.repository == 'Shrimpworks/sportsball-9000' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && vars.DEPLOY_ENABLED == 'true' &&
+      (inputs.target == 'staging' ||
+       (inputs.target == 'production' && vars.PRODUCTION_ENABLED == 'true' &&
+        inputs.confirm == 'deploy production' && inputs.release_tag != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ inputs.target }}
+    env:
+      TARGET: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci && npm ci --prefix server
+      - name: Build staging assets
+        if: inputs.target == 'staging'
+        env:
+          VITE_DEV_MODE: '1'
+        run: npm run build
+      - name: Build production assets
+        if: inputs.target == 'production'
+        run: npm run build
+      - name: Verify current main and production release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          if [[ "$TARGET" == production ]]; then
+            [[ "$CONFIRM" == 'deploy production' && "$TAG" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName |
+              jq -e --arg tag "$TAG" '.tagName == $tag and .isDraft == false and .isPrerelease == false' >/dev/null
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)" == "$GITHUB_SHA" ]]
+          else
+            [[ "$TARGET" == staging ]]
+          fi
+      - name: Publish existing Worker and assets
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          APP_NAME: ${{ secrets.APP_NAME }}
+          ZONE_NAME: ${{ secrets.ZONE_NAME }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/release.mjs
+      - name: Check exact build, environment and home page
+        env:
+          APP_NAME: ${{ secrets.APP_NAME }}
+          ZONE_NAME: ${{ secrets.ZONE_NAME }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: node scripts/smoke.mjs

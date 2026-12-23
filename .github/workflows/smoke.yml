@@ -1,0 +1,43 @@
+name: Relay health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    if: >-
+      github.repository == 'Shrimpworks/sportsball-9000' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      vars.SMOKE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: monitoring
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Check staging
+        env:
+          TARGET: staging
+          APP_NAME: ${{ secrets.APP_NAME }}
+          ZONE_NAME: ${{ secrets.ZONE_NAME }}
+        run: node scripts/smoke.mjs
+      - name: Check production
+        if: ${{ !cancelled() && vars.SMOKE_PRODUCTION == 'true' }}
+        env:
+          TARGET: production
+          APP_NAME: ${{ secrets.APP_NAME }}
+          ZONE_NAME: ${{ secrets.ZONE_NAME }}
+        run: node scripts/smoke.mjs

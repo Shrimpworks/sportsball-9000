@@ -38,6 +38,6 @@ export default defineConfig(({ command }) => ({
     // Pure simulation/AI tests run in node. DOM tests opt in with
     // `// @vitest-environment jsdom` at the top of the file.
     environment: 'node',
-    include: ['src/**/*.test.ts', 'server/src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'server/src/**/*.test.ts', 'scripts/**/*.test.{ts,mjs}'],
   },
 }));
