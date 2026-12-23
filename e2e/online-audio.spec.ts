@@ -9,13 +9,16 @@ type Trace = {
   dropped: string[];
   calls: string[];
   rendered: string[];
+  baselines: number[];
+  heavyChecks: number[];
+  tick: number;
   speculative: number;
   rollbacks: number;
   lead: number;
 };
 
 // Observe the normal audio path in the dev build. Never drive the game through its test handles.
-function listen(): void {
+async function listen(fixedMatch: boolean): Promise<void> {
   const w = window as unknown as {
     __online: OnlineSession;
     __sportsball9000Audio: AudioSystem;
@@ -27,17 +30,30 @@ function listen(): void {
   };
   const audio = w.__sportsball9000Audio;
   const core = w.__sportsball9000AudioCore;
-  const trace: Trace = w.trace = { cues: [], actions: [], dropped: [], calls: [], rendered: [], speculative: 0, rollbacks: 0, lead: 0 };
+  // Independently identify eligible impacts before the announcer applies its
+  // cooldown. A glancing check at the middle tick would be a false positive.
+  const load = (path: string) => import('/src/' + path + '.ts');
+  const { BreakReader }: typeof import('../src/audio/breaks') = await load('audio/breaks');
+  const breaks = fixedMatch ? new BreakReader() : undefined;
+  const trace: Trace = w.trace = {
+    cues: [], actions: [], dropped: [], calls: [], rendered: [], baselines: [], heavyChecks: [],
+    tick: -1, speculative: 0, rollbacks: 0, lead: 0,
+  };
   let tick = -1;
   const update = audio.update.bind(audio);
   audio.update = (v) => {
     const rb = w.__online.client?.rb;
     if (v.state && rb) {
-      tick = v.state.tick;
+      trace.tick = tick = v.state.tick;
       trace.rollbacks = rb.stats.rollbacks;
       trace.lead = Math.max(trace.lead, rb.tick - rb.authoritative);
-      if (tick > rb.authoritative) trace.speculative++;
-      if (v.scene === 'match') {
+      if (tick > rb.presentationTick || tick !== v.confirmedTick) trace.speculative++;
+      if (v.discontinuity) {
+        trace.baselines.push(tick);
+        breaks?.reset();
+      } else if (v.scene === 'match') {
+        if (breaks?.update(v.state, v.state.events.filter(e => e.tick === tick)) === 'tackle')
+          trace.heavyChecks.push(tick);
         for (const e of v.state.events) {
           if (e.tick === tick && ['shot', 'pass', 'receive', 'check'].includes(e.type))
             trace.actions.push(tick + ':' + (e.clearance ? 'clearance' : e.type));
@@ -70,7 +86,7 @@ function listen(): void {
     if (options?.confirmed || id === 'whistleFullTime') {
       const voice = engine.voices.at(-1);
       if (!voice || voice === previous) trace.dropped.push(tick + ':' + id);
-      else if (id === 'whistleFullTime') measure(voice.gain, tick + ':' + id);
+      else if (id === 'whistleFullTime' || (fixedMatch && id === 'check')) measure(voice.gain, tick + ':' + id);
       else if (id === 'shot' && !trace.rendered.some(k => k.endsWith(':shot'))) measure(voice.gain, tick + ':shot');
     }
   };
@@ -84,33 +100,48 @@ function listen(): void {
   };
 }
 
-async function enter(p: Page, lag: number): Promise<void> {
+type ReconnectWindow = typeof window & { trace: Trace; relay: WebSocket; resumes: number };
+
+async function enter(p: Page, lag: number, fixedMatch = false): Promise<void> {
   // Keep the real relay connection in Chromium. Routing every input through
   // Playwright makes the test driver a second relay that can fall minutes behind.
-  await p.addInitScript((delay) => {
+  await p.addInitScript(({ delay, fixedMatch }) => {
+    const w = window as ReconnectWindow;
+    w.resumes = 0;
     window.WebSocket = class extends WebSocket {
       constructor(...args: ConstructorParameters<typeof WebSocket>) {
         super(...args);
         if (!new URL(this.url).pathname.startsWith('/ws/')) return;
+        w.relay = this;
         this.addEventListener('message', (event) => {
           if (!event.isTrusted) return; // already delayed and re-dispatched
           event.stopImmediatePropagation();
+          let data = event.data;
+          if (fixedMatch) {
+            const message = JSON.parse(data);
+            // Pin only the random match setup, including on resume. Both clients
+            // still simulate the real relay's inputs and independently confirm them.
+            if (message.t === 'start') {
+              if (message.resume) w.resumes++;
+              message.params.seed = 75;
+              message.params.preset = 'grove-vs-dusk';
+              data = JSON.stringify(message);
+            }
+          }
           setTimeout(() => {
             if (this.readyState === WebSocket.OPEN)
-              this.dispatchEvent(new MessageEvent('message', { data: event.data, origin: event.origin }));
+              this.dispatchEvent(new MessageEvent('message', { data, origin: event.origin }));
           }, delay);
         });
       }
     };
-  }, lag);
+  }, { delay: lag, fixedMatch });
   await p.goto('http://127.0.0.1:' + DEV_PORT + '/?audio=on');
   await p.getByRole('button', { name: 'Play Online' }).click();
   await expect(p.locator('[data-online="menu"]')).toBeVisible();
 }
 
-test('both players hear settled events under rollback', { tag: '@cpu-heavy' }, async ({ browserName }) => {
-  test.skip(browserName !== 'chromium', 'Separate muted Chromium processes');
-  test.setTimeout(240_000);
+async function withPlayers(run: (host: Page, guest: Page) => Promise<void>, fixedMatch = false) {
   const launch = () => chromium.launch({ args: ['--mute-audio', '--disable-3d-apis'] });
   const host = await launch();
   try {
@@ -120,7 +151,7 @@ test('both players hear settled events under rollback', { tag: '@cpu-heavy' }, a
       const b = await guest.newPage();
       const errors: string[] = [];
       for (const p of [a, b]) p.on('pageerror', (e) => errors.push(e.message));
-      await Promise.all([enter(a, 43), enter(b, 58)]);
+      await Promise.all([enter(a, 43, fixedMatch), enter(b, 58, fixedMatch)]);
       await a.getByRole('button', { name: 'Host a room' }).click();
       await expect(a.getByRole('dialog', { name: 'How to play' })).toBeVisible();
       await a.keyboard.press('Escape');
@@ -130,50 +161,101 @@ test('both players hear settled events under rollback', { tag: '@cpu-heavy' }, a
       await b.getByRole('button', { name: 'Join', exact: true }).click();
       for (const p of [a, b]) {
         await expect(p.locator('[data-lobby="title"]')).toHaveText('Opponent joined');
-        await p.evaluate(listen);
+        await p.evaluate(listen, fixedMatch);
         await p.keyboard.press('KeyR');
       }
-      const play = async (p: Page, offset: number) => {
-        await p.getByRole('timer').waitFor({ timeout: 20_000 });
-        await p.keyboard.down('ArrowRight');
-        const keys = ['KeyJ', 'Space', 'KeyJ', 'KeyK', 'KeyJ'];
-        for (let i = offset; !(await p.locator('[data-online="result"]').isVisible()); i++) {
-          await p.keyboard.press(keys[i % keys.length]!, { delay: 70 });
-          await p.waitForTimeout(320);
-        }
-        // The result DOM can precede the first audio render quantum.
-        await p.waitForFunction(() => (window as unknown as { trace: Trace }).trace.rendered
-          .some(key => key.endsWith(':whistleFullTime')), undefined, { timeout: 5000 });
-        return p.evaluate(() => (window as unknown as { trace: Trace }).trace);
-      };
-      // Detect a growing transport queue early, even if both sockets stay open.
-      const progress = (p: Page) => p.waitForFunction(() =>
-        ((window as unknown as { __online: OnlineSession }).__online.client?.rb?.authoritative ?? 0) >= 900,
-        undefined, { timeout: 35_000 });
-      const [home, away] = await Promise.all([play(a, 0), play(b, 2), progress(a), progress(b)]);
+      await run(a, b);
       expect(errors).toEqual([]);
-      for (const log of [home, away]) {
-        expect(log.rollbacks).toBeGreaterThan(0);
-        expect(log.lead).toBeGreaterThan(0);
-        expect(log.speculative).toBe(0);
-        expect(log.dropped).toEqual([]);
-        expect(log.rendered.some(k => k.endsWith(':shot'))).toBe(true);
-        expect(log.actions.length).toBeGreaterThan(10);
-        expect(log.cues.filter((k) => /:(pass|receive|check|shot|clearance)$/.test(k))).toEqual(log.actions);
-        expect(log.cues.filter((k) => k.endsWith(':whistleFullTime'))).toHaveLength(1);
-        expect(log.rendered.filter((k) => k.endsWith(':whistleFullTime'))).toHaveLength(1);
-        expect(log.calls.filter((k) => k.endsWith(':halfway'))).toHaveLength(1);
-        expect(log.rendered.filter((k) => k.endsWith(':halfway'))).toHaveLength(1);
-      }
-      expect(home.cues).toEqual(away.cues);
-      expect(home.calls).toEqual(away.calls);
-      expect(new Set(home.calls).size).toBe(home.calls.length);
     } finally {
       await guest.close();
     }
   } finally {
     await host.close();
   }
+}
+
+test('both players hear settled events under rollback', { tag: '@cpu-heavy' }, async ({ browserName }) => {
+  test.skip(browserName !== 'chromium', 'Separate muted Chromium processes');
+  test.setTimeout(240_000);
+  await withPlayers(async (a, b) => {
+    const play = async (p: Page, offset: number) => {
+      await p.getByRole('timer').waitFor({ timeout: 20_000 });
+      await p.keyboard.down('ArrowRight');
+      const keys = ['KeyJ', 'Space', 'KeyJ', 'KeyK', 'KeyJ'];
+      for (let i = offset; !(await p.locator('[data-online="result"]').isVisible()); i++) {
+        await p.keyboard.press(keys[i % keys.length]!, { delay: 70 });
+        await p.waitForTimeout(320);
+      }
+      // The result DOM can precede the first audio render quantum.
+      await p.waitForFunction(() => (window as unknown as { trace: Trace }).trace.rendered
+        .some(key => key.endsWith(':whistleFullTime')), undefined, { timeout: 5000 });
+      return p.evaluate(() => (window as unknown as { trace: Trace }).trace);
+    };
+    // Detect a growing transport queue early, even if both sockets stay open.
+    const progress = (p: Page) => p.waitForFunction(() =>
+      ((window as unknown as { __online: OnlineSession }).__online.client?.rb?.authoritative ?? 0) >= 900,
+      undefined, { timeout: 35_000 });
+    const [home, away] = await Promise.all([play(a, 0), play(b, 2), progress(a), progress(b)]);
+    for (const log of [home, away]) {
+      expect(log.rollbacks).toBeGreaterThan(0);
+      expect(log.lead).toBeGreaterThan(0);
+      expect(log.speculative).toBe(0);
+      expect(log.dropped).toEqual([]);
+      expect(log.rendered.some(k => k.endsWith(':shot'))).toBe(true);
+      expect(log.actions.length).toBeGreaterThan(10);
+      expect(log.cues.filter((k) => /:(pass|receive|check|shot|clearance)$/.test(k))).toEqual(log.actions);
+      expect(log.cues.filter((k) => k.endsWith(':whistleFullTime'))).toHaveLength(1);
+      expect(log.rendered.filter((k) => k.endsWith(':whistleFullTime'))).toHaveLength(1);
+      expect(log.calls.filter((k) => k.endsWith(':halfway'))).toHaveLength(1);
+      expect(log.rendered.filter((k) => k.endsWith(':halfway'))).toHaveLength(1);
+    }
+    expect(home.cues).toEqual(away.cues);
+    expect(home.calls).toEqual(away.calls);
+    expect(new Set(home.calls).size).toBe(home.calls.length);
+  });
+});
+
+test('guest reconnect keeps both announcers on the same tackle cooldown', { tag: '@cpu-heavy' }, async ({ browserName }) => {
+  test.skip(browserName !== 'chromium', 'Separate muted Chromium processes');
+  test.setTimeout(120_000);
+  await withPlayers(async (host, guest) => {
+    // With idle inputs, seed 75 has three heavy checks here. 1029 is before
+    // 623 + 900, and would itself suppress the eligible 1704 call if replayed.
+    const impacts = [623, 1029, 1704];
+    const checks = impacts.map(t => t + ':check');
+    const calls = ['623:tackle', '1704:tackle'];
+    const players = [host, guest];
+    const through = (tick: number) => Promise.all(players.map(p => p.waitForFunction(
+      end => (window as ReconnectWindow).trace.tick >= end, tick, { timeout: 60_000 })));
+    await through(700);
+    for (const p of players) {
+      expect(await p.evaluate(() => (window as ReconnectWindow).trace.rendered)).toContain(calls[0]);
+    }
+    await guest.evaluate(() => (window as ReconnectWindow).relay.close());
+    await through(1780);
+    const logs = await Promise.all(players.map(p => p.evaluate(() => {
+      const { trace, resumes } = window as ReconnectWindow;
+      return { ...trace, resumes };
+    })));
+    console.log('Reconnect audio', JSON.stringify(logs.map(({ baselines, rendered }) => ({
+      baselines, rendered: rendered.filter(k => checks.includes(k) || k.endsWith(':tackle')),
+    }))));
+    expect(logs.map(l => l.resumes)).toEqual([0, 1]);
+    expect(logs[1]!.baselines.some(t => t >= 700 && t < 1029)).toBe(true);
+    for (const log of logs) {
+      expect(log.speculative).toBe(0);
+      expect(log.dropped).toEqual([]);
+      expect(log.heavyChecks).toEqual(impacts);
+      const effects = log.cues.filter(k => k.endsWith(':check'));
+      expect(effects).toEqual(log.actions.filter(k => k.endsWith(':check')));
+      expect(new Set(effects).size).toBe(effects.length);
+      expect(effects.filter(k => checks.includes(k))).toEqual(checks);
+      expect(log.rendered.filter(k => checks.includes(k))).toEqual(checks);
+      expect(log.cues.filter(k => k.endsWith(':whistleKickoff'))).toHaveLength(1);
+      expect(log.calls).toEqual(calls);
+      expect(log.rendered.filter(k => k.endsWith(':tackle'))).toEqual(calls);
+    }
+  }, true);
 });
 
 // Exercise the production reader and Web Audio graph with a known confirmation boundary.

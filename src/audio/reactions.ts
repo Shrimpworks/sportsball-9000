@@ -32,17 +32,26 @@ export class ShotReader {
 
   constructor(private readonly output?: Output) {}
 
-  reset(): void {
+  private clearPlay(): void {
     this.flight = undefined;
-    this.seed = undefined;
-    this.tick = -1;
-    this.next = this.nextExtra = this.nextTackle = this.voiceUntil = 0;
-    this.previousClock = undefined;
     this.halfwayPending = false;
     this.breaks.reset();
   }
 
+  reset(): void {
+    this.clearPlay();
+    this.seed = undefined;
+    this.tick = -1;
+    this.next = this.nextExtra = this.nextTackle = this.voiceUntil = 0;
+    this.previousClock = undefined;
+  }
+
   update(view: AudioView): Reaction | undefined {
+    if (view.scene === 'reconnecting') {
+      this.clearPlay();
+      this.output?.stopReaction();
+      return;
+    }
     const s = view.state;
     if (!s || view.scene === 'menu' || view.scene === 'lobby') {
       this.reset();
@@ -57,13 +66,12 @@ export class ShotReader {
     const left = s.ticksRemaining;
     const crossed = this.previousClock !== undefined && this.previousClock > HALFWAY && left <= HALFWAY;
     this.previousClock = Math.min(this.previousClock ?? Infinity, left);
-    // Do not infer a catch from an unconfirmed prediction or across a pause/frame gap.
-    if (view.scene !== 'match' || s.phase === 'finished' || (view.speed ?? 1) > 1 ||
+    // A reconnect is a quiet baseline. Forget unfinished plays, but deadlines
+    // from accepted calls still belong to this match's confirmed clock.
+    if (view.discontinuity || view.scene !== 'match' || s.phase === 'finished' || (view.speed ?? 1) > 1 ||
         (view.confirmedTick ?? s.tick) < s.tick || gap < 0 || gap > 6) {
       this.output?.stopReaction();
-      this.flight = undefined;
-      this.breaks.reset();
-      this.halfwayPending = false;
+      this.clearPlay();
       this.tick = Math.max(this.tick, s.tick);
       return;
     }

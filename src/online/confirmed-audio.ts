@@ -9,6 +9,7 @@ type Timeline = Pick<Rollback, 'presentationTick' | 'savedState' | 'knownThrough
  * to the shot reader between confirmations: that would cancel a scheduled voice. */
 export class ConfirmedAudio {
   private timeline?: Timeline;
+  private seed?: number;
   private tick = -1;
 
   constructor(private readonly send: (view: AudioView) => void) {}
@@ -17,10 +18,12 @@ export class ConfirmedAudio {
     const live = view.state;
     if (!timeline || !live) {
       this.timeline = undefined;
+      if (view.scene !== 'reconnecting') this.seed = undefined;
       this.send(view);
       return;
     }
-    if (this.timeline !== timeline) {
+    if (this.seed !== live.seed) {
+      this.seed = live.seed;
       this.timeline = timeline;
       this.tick = -1;
     }
@@ -29,23 +32,28 @@ export class ConfirmedAudio {
     // A reconnect may fast-forward seconds of history across many worker turns.
     // Drop that entire backlog, then establish a quiet baseline at the live edge.
     if (!result && timeline.knownThrough() - live.tick > 30) {
-      this.tick = -1;
+      this.timeline = undefined;
       return;
     }
+    // A replacement simulation starts at zero, possibly before the relay
+    // log arrives. Don't present old ticks or mistake them for a rematch.
+    const resuming = this.timeline !== timeline;
+    if (resuming && end < this.tick) return;
     const start = this.tick + 1;
     const at = (tick: number) => tick === live.tick ? live : timeline.savedState(tick) as Readonly<MatchState> | undefined;
     // Validate the whole batch before emitting anything. A resync can replace the ring.
     const batch: Readonly<MatchState>[] = [];
-    if (end - start <= SMALL_CUE_MAX_LAG_TICKS) {
+    if (!resuming && end - start <= SMALL_CUE_MAX_LAG_TICKS) {
       for (let t = start; t <= end; t++) {
         const state = at(t);
         if (state?.tick !== t) break;
         batch.push(state);
       }
     }
-    if (start <= end && batch.length !== end - start + 1) {
+    if (resuming || (start <= end && batch.length !== end - start + 1)) {
       const latest = at(end);
       if (latest?.tick !== end) return;
+      this.timeline = timeline;
       this.send({ ...view, state: latest, confirmedTick: end, discontinuity: true });
       this.tick = end;
       return;

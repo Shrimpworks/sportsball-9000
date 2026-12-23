@@ -206,6 +206,26 @@ it('measures six seconds between outcomes even when the second release is inside
   }
 });
 
+it('keeps the shot cooldown but discards flights and events on the reconnect baseline', () => {
+  const reader = new ShotReader();
+  expect(timedMiss(reader, 1)).toBeDefined();
+  const state = createMatch(PRESETS[0]!, { seed: 37 });
+  state.tick = 100;
+  reader.update({ scene: 'match', state, discontinuity: true });
+  expect(timedMiss(reader, 101)).toBeUndefined();
+
+  for (const inFlight of [false, true]) {
+    const fresh = new ShotReader();
+    const shot = attempt('home', GOAL_TOP - 5);
+    if (inFlight) {
+      fresh.update({ scene: 'match', state: shot });
+      stepMatch(shot, {}, new Map());
+    }
+    fresh.update({ scene: 'match', state: shot, discontinuity: true });
+    expect(follow(shot, fresh)).toEqual([]);
+  }
+});
+
 it('does not spend cooldown on a suppressed reaction and interrupts it on a fresh shot', () => {
   let attempts = 0;
   let stops = 0;

@@ -91,7 +91,7 @@ export function createAudioSystem(win: Window, mode?: AudioMode): AudioSystem {
     update: (view) => {
       if (destroyed || held) return;
       director.update(view);
-      if (view.discontinuity || !core.announcing) return reader.reset();
+      if (!core.announcing) return reader.reset();
       reader.update(view);
     },
     reset: () => {

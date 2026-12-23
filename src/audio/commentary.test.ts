@@ -4,7 +4,7 @@ import { createMatch, stepMatch } from '../game/match';
 import type { MatchState, Team } from '../game/types';
 import { ShotReader, type Reaction } from './reactions';
 
-const match = () => createMatch(PRESETS[0]!, { seed: 9, humans: [] });
+const match = (seed = 9) => createMatch(PRESETS[0]!, { seed, humans: [] });
 const read = (reader: ShotReader, state: MatchState) => reader.update({ scene: 'match', state });
 const half = MATCH_TICKS / 2;
 
@@ -55,8 +55,8 @@ it('waits for goal music, drops a stale crossing, and never replays one after pa
   }
 });
 
-function tackle(team: Team, speed: number, protectedCarrier = false, reader = new ShotReader(), tick = 0) {
-  const s = match();
+function tackle(team: Team, speed: number, protectedCarrier = false, reader = new ShotReader(), tick = 0, seed?: number) {
+  const s = match(seed);
   const checker = s.athletes.find((a) => a.team === team && a.role === 'field')!;
   const victim = s.athletes.find((a) => a.team !== team && a.role === 'field')!;
   const dir = team === 'home' ? 1 : -1;
@@ -155,4 +155,79 @@ it('spaces tackles by 15 seconds without silencing a genuine counter after conta
     for (idle.tick = 2; idle.tick < gap; idle.tick++) read(fresh, idle);
     expect(tackle('away', 2, false, fresh, gap)).toBe(gap === 899 ? undefined : 'tackle');
   }
+});
+
+it.each([878, 899, 900])('keeps tackle spacing across a discontinuity at a gap of %i ticks', gap => {
+  const reader = new ShotReader();
+  expect(tackle('home', 2, false, reader, 916)).toBe('tackle');
+  reader.update({ scene: 'reconnecting' });
+  const state = match();
+  state.tick = 1059;
+  reader.update({ scene: 'match', state, discontinuity: true });
+  state.tick = 915 + gap;
+  read(reader, state);
+  expect(tackle('away', 2, false, reader, 916 + gap)).toBe(gap < 900 ? undefined : 'tackle');
+});
+
+it('keeps the one-second voice spacing for a fresh halfway crossing after reconnect', () => {
+  const reader = new ShotReader();
+  expect(tackle('home', 2, false, reader)).toBe('tackle');
+  const state = match();
+  state.tick = 59;
+  state.ticksRemaining = half + 1;
+  reader.update({ scene: 'match', state, discontinuity: true });
+  state.tick++;
+  state.ticksRemaining--;
+  expect(read(reader, state)).toBeUndefined();
+  state.tick++;
+  state.ticksRemaining--;
+  expect(read(reader, state)).toBe('halfway');
+});
+
+it('clears cooldowns on a new seed or rematch, even with an early discontinuity', () => {
+  for (const restart of ['seed', 'lobby']) {
+    const reader = new ShotReader();
+    expect(tackle('home', 2, false, reader)).toBe('tackle');
+    const state = match();
+    if (restart === 'seed') state.seed++;
+    else reader.update({ scene: 'lobby' });
+    reader.update({ scene: 'match', state, discontinuity: true });
+    expect(tackle('home', 2, false, reader, 2, state.seed)).toBe('tackle');
+  }
+});
+
+it('discards a deferred halfway call and does not announce a crossing skipped by reconnect', () => {
+  for (const pending of [false, true]) {
+    let ready = false;
+    const reader = new ShotReader({ react: () => ready, stopReaction() {} });
+    const state = match();
+    state.ticksRemaining = half + 1;
+    read(reader, state);
+    state.ticksRemaining = half;
+    if (pending) {
+      state.tick++;
+      read(reader, state);
+    }
+    ready = true;
+    state.tick++;
+    expect(reader.update({ scene: 'match', state, discontinuity: true })).toBeUndefined();
+    state.tick++;
+    expect(read(reader, state)).toBeUndefined();
+  }
+});
+
+it('retains the shared counter cooldown but forgets pre-gap possession', () => {
+  const reader = new ShotReader();
+  expect(advance('home', { reader })).toEqual(['counter']);
+  const state = match();
+  state.tick = 90;
+  reader.update({ scene: 'match', state, discontinuity: true });
+  expect(advance('home', { reader, tick: 91 })).toEqual([]);
+
+  const fresh = new ShotReader();
+  state.ball.carrierId = state.athletes.find(a => a.team === 'away')!.id;
+  read(fresh, state);
+  state.tick++;
+  fresh.update({ scene: 'match', state, discontinuity: true });
+  expect(advance('home', { reader: fresh, tick: 92, turnover: false })).toEqual([]);
 });

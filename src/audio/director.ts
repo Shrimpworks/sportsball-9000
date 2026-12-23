@@ -58,7 +58,7 @@ export interface AudioOut {
   crowd(level: number): void;
 }
 
-export type AudioScene = 'menu' | 'lobby' | 'match' | 'paused' | 'result';
+export type AudioScene = 'menu' | 'lobby' | 'match' | 'paused' | 'reconnecting' | 'result';
 
 export type AudioView = {
   scene: AudioScene;

@@ -96,6 +96,11 @@ export function mountOnlineApp(host: HTMLElement, opts: OnlineAppOptions): () =>
     const sim = session.sim;
     const side = session.localSide;
     const confirmedTick = session.client?.rb?.authoritative ?? 0;
+    // Rebinding drops the simulation until the resumed start. Even a joined
+    // acknowledgement can look like a lobby for a frame during that interval.
+    if (!sim && session.client?.params && (v.kind === 'lobby' || (v.kind === 'problem' && v.problem.kind === 'reconnecting'))) {
+      return { scene: 'reconnecting' };
+    }
     if (sim && (v.kind === 'match' || (v.kind === 'problem' && v.problem.kind === 'peer-gone'))) {
       return { scene: 'match', state: sim.state, localSide: side, confirmedTick };
     }
